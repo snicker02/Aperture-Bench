@@ -344,6 +344,7 @@
         <div class="row"><label>Clarity</label><input type="range" id="clarity" min="-100" max="100" value="0"><span class="val" id="clarityV">0</span></div>
         <div class="row"><label>Blur</label><input type="range" id="blur" min="0" max="100" value="0"><span class="val" id="blurV">0</span></div>
         <div class="row"><label>Denoise</label><input type="range" id="denoise" min="0" max="100" value="0"><span class="val" id="denoiseV">0</span></div>
+        <div class="curve-hint">Edge-aware bilateral filter — real OIDN is a trained neural net (compiled library, no WASM build), so it can't run inside this shader. This preserves edges while smoothing noise, which plain blur-based denoise doesn't.</div>
       </div>
     </details>
 
@@ -546,6 +547,30 @@
       return clamp(1.0 - hueDist(h,center)/w, 0.0, 1.0);
     }
 
+    // Edge-aware bilateral denoise: 5x5 spatial+range-weighted average.
+    // Not OIDN (that's a trained neural net run as a compiled library) — this
+    // is the same family of non-ML edge-aware filter, done in-shader.
+    vec3 bilateralDenoise(vec2 uv, vec3 centerCol, float amount){
+      if(amount <= 0.001) return centerCol;
+      float sigmaRange = 0.015 + amount * 0.3;
+      vec3 sum = vec3(0.0);
+      float wSum = 0.0;
+      for(int dx=-2; dx<=2; dx++){
+        for(int dy=-2; dy<=2; dy++){
+          vec2 offs = vec2(float(dx), float(dy));
+          vec3 sampleCol = texture2D(uImage, uv + offs*uTexel).rgb;
+          float spatialW = exp(-dot(offs,offs) / 8.0);
+          vec3 diff = sampleCol - centerCol;
+          float rangeW = exp(-dot(diff,diff) / (2.0*sigmaRange*sigmaRange));
+          float w = spatialW * rangeW;
+          sum += sampleCol * w;
+          wSum += w;
+        }
+      }
+      vec3 result = sum / max(wSum, 0.0001);
+      return mix(centerCol, result, amount);
+    }
+
     void main(){
       vec2 uv = vUv;
       vec3 orig;
@@ -573,7 +598,7 @@
       }
 
       vec3 col = orig;
-      if(uDenoise > 0.001) col = mix(col, blur3, uDenoise*0.6);
+      if(uDenoise > 0.001) col = bilateralDenoise(uv, orig, uDenoise);
       if(uSharpen > 0.001) col = col + (col - blur3) * uSharpen * 2.0;
       if(uClarity != 0.0){
         float lum = dot(col, vec3(0.299,0.587,0.114));
