@@ -190,3 +190,7 @@ body.tabbed #asideBody > details.tabon > summary{display:none;}
 .local-layer .hdl{pointer-events:all;cursor:grab;touch-action:none;}
 .local-layer .hdl:active{cursor:grabbing;}
 @media (pointer:coarse){ .local-item{padding:8px 6px;} }
+
+/* ---------- white balance picker ---------- */
+body.picking canvas#view{cursor:crosshair !important;}
+#wbPick.active{border-color:var(--accent);color:var(--accent);}

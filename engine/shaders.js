@@ -94,6 +94,9 @@ export function buildFragmentShader(maxLayers){
 
     uniform float uSplitX;
     uniform float uCompareOn;
+    uniform float uDehaze;
+    uniform vec3 uAtmos;
+    uniform sampler2D uTrans;   // transmission map (R), source space
 
     // ---- local adjustment layers (radial / graduated / brush) ----
     uniform sampler2D uMaskA;       // brush masks, slots 0-3 in R,G,B,A
@@ -230,6 +233,14 @@ export function buildFragmentShader(maxLayers){
         col += localContrast * uClarity * 1.8;
       }
       if(uBlur > 0.001) col = mix(col, blur3, uBlur);
+
+      // dehaze: invert the haze model  I = J*t + A*(1-t)
+      if(uDehaze > 0.001){
+        float tr = mix(1.0, texture2D(uTrans, uv).r, uDehaze);
+        col = (col - uAtmos) / max(tr, 0.1) + uAtmos;
+      } else if(uDehaze < -0.001){
+        col = mix(col, uAtmos, -uDehaze * 0.5);
+      }
 
       // levels
       float bp = uBlackPoint/255.0; float wp = uWhitePoint/255.0;
