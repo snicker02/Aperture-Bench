@@ -3,7 +3,8 @@ import { LocalLayers } from './engine/local.js';
 import { Healer } from './engine/heal.js';
 import { initLocalUI } from './ui/local-ui.js';
 import { computeDehaze } from './engine/dehaze.js';
-import { detectHorizon, detectCA } from './engine/lens.js';
+import { detectHorizon, detectCA, detectKeystone } from './engine/lens.js';
+import { parseCube } from './engine/lut.js';
 
 (function(){
   const canvas = document.getElementById('view');
@@ -71,7 +72,7 @@ import { detectHorizon, detectCA } from './engine/lens.js';
     'uSelHue6','uSelSat6','uSelLum6','uSelHue7','uSelSat7','uSelLum7',
     'uSaturation','uVibrance','uHue','uTemperature','uTint','uBwAmount','uMixR','uMixG','uMixB',
     'uDuoAmount','uDuoShadow','uDuoMid','uDuoHighlight','uVignette','uGrain','uSeed','uSplitX','uCompareOn',
-    'uCropOffset','uCropScale','uFlipH','uFlipV','uRotate90','uStraighten', 'uDehaze','uAtmos','uTrans','uFrameAspect','uWarp','uCA','uDefringe', ...LocalLayers.uniformNames];
+    'uCropOffset','uCropScale','uFlipH','uFlipV','uRotate90','uStraighten', 'uDehaze','uAtmos','uTrans','uFrameAspect','uWarp','uCA','uDefringe','uLut','uLutSize','uLutAmt','uLutMin','uLutMax', ...LocalLayers.uniformNames];
   const U = {};
   uniformNames.forEach(n => U[n] = gl.getUniformLocation(program, n));
   let transTex = null, transReady = false, atmos = [1,1,1];   // dehaze transmission map
@@ -83,6 +84,15 @@ import { detectHorizon, detectCA } from './engine/lens.js';
     .forEach(([k,v]) => gl.texParameteri(gl.TEXTURE_2D, k, v));
   gl.activeTexture(gl.TEXTURE0);
   transTex = transTexInit;
+
+  // 3D LUT (TEXTURE5): a 1x1 placeholder until a .cube file is loaded
+  let lutTex = gl.createTexture(), lutInfo = null;
+  gl.activeTexture(gl.TEXTURE5);
+  gl.bindTexture(gl.TEXTURE_2D, lutTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255,255,255,255]));
+  [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE],[gl.TEXTURE_MIN_FILTER, gl.LINEAR],[gl.TEXTURE_MAG_FILTER, gl.LINEAR]]
+    .forEach(([k,v]) => gl.texParameteri(gl.TEXTURE_2D, k, v));
+  gl.activeTexture(gl.TEXTURE0);
 
   function ensureTrans(){
     if(transReady || !texSource) return;
@@ -107,7 +117,7 @@ import { detectHorizon, detectCA } from './engine/lens.js';
     'shadowStrength','midStrength','highlightStrength',
     'bwAmount','mixR','mixG','mixB','duoAmount',
     'sharpen','clarity','blur','denoise','grain','chromab','vignette','straighten',
-    'distortion','keystoneV','keystoneH','lensZoom','caR','caB','defringe'];
+    'distortion','keystoneV','keystoneH','lensZoom','caR','caB','defringe','lutAmt'];
   const colorIds = ['shadowColor','midColor','highlightColor','duoShadow','duoMid','duoHighlight'];
   const selBands = [
     {key:'r', name:'Reds'}, {key:'o', name:'Oranges'}, {key:'y', name:'Yellows'}, {key:'g', name:'Greens'},
@@ -576,6 +586,15 @@ import { detectHorizon, detectCA } from './engine/lens.js';
     gl.activeTexture(gl.TEXTURE0);
     gl.uniform1f(U.uDehaze, dehazeAmt);
     gl.uniform3f(U.uAtmos, atmos[0], atmos[1], atmos[2]);
+
+    gl.activeTexture(gl.TEXTURE5);
+    gl.bindTexture(gl.TEXTURE_2D, lutTex);
+    gl.uniform1i(U.uLut, 5);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.uniform1f(U.uLutSize, lutInfo ? lutInfo.size : 2);
+    gl.uniform1f(U.uLutAmt, lutInfo ? getVal('lutAmt')/100 : 0);
+    gl.uniform3f(U.uLutMin, lutInfo ? lutInfo.dmin[0] : 0, lutInfo ? lutInfo.dmin[1] : 0, lutInfo ? lutInfo.dmin[2] : 0);
+    gl.uniform3f(U.uLutMax, lutInfo ? lutInfo.dmax[0] : 1, lutInfo ? lutInfo.dmax[1] : 1, lutInfo ? lutInfo.dmax[2] : 1);
 
     local.bind(gl, U, imgW/imgH, !!output);
 
@@ -1382,6 +1401,64 @@ import { detectHorizon, detectCA } from './engine/lens.js';
     hintEl.textContent = 'Picked: temperature ' + Math.round(r.t) + ', tint ' + Math.round(r.n) + (r.clamped ? ' (that point is far from neutral, the sliders hit their limit).' : '.');
     setPicking(false); afterColorChange();
   }, true);
+
+  // ---------------- 3D LUT import ----------------
+  const lutHint = document.getElementById('lutHint'), lutClearBtn = document.getElementById('lutClear');
+  document.getElementById('lutLoad').addEventListener('click', () => document.getElementById('lutFile').click());
+  document.getElementById('lutFile').addEventListener('change', async (e) => {
+    const f = e.target.files[0]; e.target.value = '';
+    if(!f) return;
+    try{
+      const lut = parseCube(await f.text());
+      if(lut.width > gl.getParameter(gl.MAX_TEXTURE_SIZE)) throw new Error('This LUT (size ' + lut.size + ') is too large for this device\'s GPU.');
+      gl.activeTexture(gl.TEXTURE5);
+      gl.bindTexture(gl.TEXTURE_2D, lutTex);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, lut.width, lut.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, lut.data);
+      gl.activeTexture(gl.TEXTURE0);
+      lutInfo = lut;
+      lutInfo.name = lut.title || f.name;
+      lutHint.textContent = 'Loaded ' + lutInfo.name + ' (' + lut.size + '³).';
+      lutClearBtn.style.display = '';
+      if(+document.getElementById('lutAmt').value === 0) setSlider('lutAmt', 100);
+      render(); scheduleHistogram(); pushHistory();
+    }catch(err){
+      lutHint.textContent = 'Could not load that file: ' + err.message;
+    }
+  });
+  lutClearBtn.addEventListener('click', () => {
+    lutInfo = null; lutClearBtn.style.display = 'none';
+    lutHint.textContent = 'Load a .cube file to apply a color look. It stays loaded when you open another picture.';
+    setSlider('lutAmt', 0); render(); scheduleHistogram(); pushHistory();
+  });
+
+  // ---------------- lens: auto perspective (converging lines) ----------------
+  function autoPerspective(which){
+    if(!texture) return;
+    const hint = document.getElementById('persHint');
+    const kv0 = document.getElementById('keystoneV').value, kh0 = document.getElementById('keystoneH').value;
+    document.getElementById('keystoneV').value = 0; document.getElementById('keystoneH').value = 0;
+    const wasCmp = compareOn; compareOn = false; local.suspended = true;
+    render(true);
+    let a;
+    try{ a = grabAnalysis(900, true); } finally {
+      document.getElementById('keystoneV').value = kv0; document.getElementById('keystoneH').value = kh0;
+      local.suspended = false; compareOn = wasCmp;
+    }
+    const r = detectKeystone(a.data, a.w, a.h);
+    const k = which === 'v' ? r.kv : r.kh;
+    if(k === null){
+      hint.textContent = 'No ' + (which === 'v' ? 'vertical' : 'horizontal') + ' lines with a consistent convergence were found, so nothing was changed.';
+      render(); return;
+    }
+    const slider = Math.max(-100, Math.min(100, Math.round(k / 0.5 * 100)));
+    setSlider(which === 'v' ? 'keystoneV' : 'keystoneH', slider);
+    hint.textContent = (which === 'v' ? 'Vertical' : 'Horizontal') + ' keystone set to ' + slider + (Math.abs(k / 0.5 * 100) > 100 ? ' (limited by the slider range)' : '') + '. Zoom out or crop to hide the corners.';
+    render(); scheduleHistogram(); pushHistory();
+  }
+  document.getElementById('autoVert').addEventListener('click', () => autoPerspective('v'));
+  document.getElementById('autoHoriz').addEventListener('click', () => autoPerspective('h'));
 
   // ---------------- lens: auto horizon, auto chromatic aberration ----------------
   function grabAnalysis(maxSide, fromCanvas){

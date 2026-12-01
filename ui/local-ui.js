@@ -207,6 +207,11 @@ export function initLocalUI(ctx){
     const p = toSrc(e), img = ctx.getImg();
     if(p[0] < 0 || p[0] > 1 || p[1] < 0 || p[1] > 1) return;
     const mode = $('hMode').value, auto = mode === 'heal' && $('hAuto').checked;
+    if(mode === 'redeye'){
+      stampHeal(p[0], p[1], 'redeye', p[0], p[1]);
+      stroke = { kind: 'heal', n: 1 };
+      return;
+    }
     if(auto){
       const s = ctx.autoSource(p[0], p[1], healR());
       stampHeal(p[0], p[1], 'heal', s[0], s[1]);
@@ -297,7 +302,9 @@ export function initLocalUI(ctx){
   $('hMode').addEventListener('change', () => {
     healSrc = null; healOffset = null;
     $('hAutoRow').style.display = $('hMode').value === 'heal' ? '' : 'none';
-    $('hHint').textContent = $('hMode').value === 'heal' && $('hAuto').checked
+    $('hHint').textContent = $('hMode').value === 'redeye'
+      ? 'Click an eye and size the circle to just cover the pupil. Red is removed, catchlights stay.'
+      : $('hMode').value === 'heal' && $('hAuto').checked
       ? 'Click a dust spot or blemish. Size it just larger than the spot.'
       : 'Click once to choose the source area, then paint over what you want to cover.';
     update();
