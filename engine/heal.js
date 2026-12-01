@@ -132,6 +132,23 @@ export class Healer {
     const x1 = Math.min(w, Math.ceil(dcx + R) + 1), y1 = Math.min(h, Math.ceil(dcy + R) + 1);
     const bw = x1 - x0, bh = y1 - y0;
     if(bw <= 0 || bh <= 0) return null;
+    if(s.mode === 'redeye'){
+      // red-eye: pixels that are strongly red compared with green/blue lose their red; catchlights are kept
+      const dst2 = ctx.getImageData(x0, y0, bw, bh), d2 = dst2.data;
+      const f2 = Math.min(Math.max(s.feather, 0), 1), inner2 = R * (1 - f2);
+      for(let y = 0; y < bh; y++) for(let x = 0; x < bw; x++){
+        const dist = Math.hypot(x0 + x + 0.5 - dcx, y0 + y + 0.5 - dcy);
+        if(dist >= R) continue;
+        let a = 1;
+        if(dist > inner2){ const t = (dist - inner2) / Math.max(1e-6, R - inner2); a = 1 - t * t * (3 - 2 * t); }
+        const i = (y * bw + x) * 4, r = d2[i], g = d2[i + 1], b = d2[i + 2];
+        const sat = r / (Math.max(g, b) + 10);
+        let wgt = Math.min(1, Math.max(0, (sat - 1.5) / 1.0)) * Math.min(1, Math.max(0, (r - 60) / 40)) * a;
+        d2[i] = r + ((g + b) / 2 * 0.85 - r) * wgt;
+      }
+      ctx.putImageData(dst2, x0, y0);
+      return { x: x0, y: y0, w: bw, h: bh };
+    }
     const ox = Math.round(scx - dcx), oy = Math.round(scy - dcy);
     // source box, clamped by shifting reads (edge pixels replicate)
     const sx0 = x0 + ox, sy0 = y0 + oy;

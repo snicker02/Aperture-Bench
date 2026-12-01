@@ -9,9 +9,11 @@ Global light / curves / colour / selective colour / B&W / duotone / detail (bila
 
 **Color correction**: white balance picker, auto levels / color, dehaze.
 
-**Lens & perspective**: distortion, vertical / horizontal keystone, zoom, red / blue chromatic aberration (with auto detect), defringe, and auto horizon next to Straighten.
+**Look**: import `.cube` 3D LUTs with an amount slider.
 
-**Spot removal**: heal (auto-picks a matching source and colour-matches the patch) and clone stamp.
+**Lens & perspective**: distortion, vertical / horizontal keystone (with auto-detect from converging lines), zoom, red / blue chromatic aberration (with auto detect), defringe, and auto horizon next to Straighten.
+
+**Spot removal**: heal (auto-picks a matching source and colour-matches the patch) clone stamp and red-eye removal.
 
 ## Running locally
 The app uses ES modules, which browsers block on `file://`. Serve the folder:
@@ -27,6 +29,7 @@ The app uses ES modules, which browsers block on `file://`. Serve the folder:
     engine/transform.js   view <-> source coordinate mapping (crop/straighten/flip/rotate)
     engine/heal.js        heal / clone spots
     engine/dehaze.js      dark-channel transmission map
-    engine/lens.js        horizon + chromatic-aberration detection
+    engine/lens.js        horizon, keystone and chromatic-aberration detection
+    engine/lut.js         .cube 3D LUT parser
     ui/local-ui.js        Local adjustments + Spot removal panels, on-picture handles
     snicker-ui.js         shared themes + export naming

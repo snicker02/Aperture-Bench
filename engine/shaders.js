@@ -96,6 +96,11 @@ export function buildFragmentShader(maxLayers){
     uniform vec4 uWarp;        // distortion k, zoom factor, keystone kh, kv
     uniform vec2 uCA;          // lateral CA scale correction for red, blue
     uniform float uDefringe;
+    uniform sampler2D uLut;
+    uniform float uLutSize;
+    uniform float uLutAmt;
+    uniform vec3 uLutMin;
+    uniform vec3 uLutMax;
     uniform vec3 uAtmos;
     uniform sampler2D uTrans;   // transmission map (R), source space
 
@@ -219,6 +224,19 @@ export function buildFragmentShader(maxLayers){
         p = q / vec2(uFrameAspect, 1.0);
       }
       return p + 0.5;
+    }
+
+    vec3 applyLut(vec3 c){
+      c = clamp((c - uLutMin) / (uLutMax - uLutMin), 0.0, 1.0);
+      float n = uLutSize;
+      float b = c.b * (n - 1.0);
+      float b0 = floor(b);
+      float b1 = min(b0 + 1.0, n - 1.0);
+      float f = b - b0;
+      vec2 xy = vec2(c.r * (n - 1.0) + 0.5, c.g * (n - 1.0) + 0.5);
+      vec3 l0 = texture2D(uLut, vec2((b0 * n + xy.x) / (n * n), xy.y / n)).rgb;
+      vec3 l1 = texture2D(uLut, vec2((b1 * n + xy.x) / (n * n), xy.y / n)).rgb;
+      return mix(l0, l1, f);
     }
 
     void main(){
@@ -357,6 +375,11 @@ export function buildFragmentShader(maxLayers){
         float l = dot(col, vec3(0.299,0.587,0.114));
         vec3 duo = l < 0.5 ? mix(uDuoShadow, uDuoMid, l*2.0) : mix(uDuoMid, uDuoHighlight, (l-0.5)*2.0);
         col = mix(col, duo, uDuoAmount);
+      }
+
+      // ---- 3D LUT look ----
+      if(uLutAmt > 0.001){
+        col = mix(col, applyLut(clamp(col, 0.0, 1.0)), uLutAmt);
       }
 
       // ---- local adjustments, applied on top of the global result ----
