@@ -3,6 +3,7 @@ import { LocalLayers } from './engine/local.js';
 import { Healer } from './engine/heal.js';
 import { initLocalUI } from './ui/local-ui.js';
 import { computeDehaze } from './engine/dehaze.js';
+import { detectHorizon, detectCA } from './engine/lens.js';
 
 (function(){
   const canvas = document.getElementById('view');
@@ -70,7 +71,7 @@ import { computeDehaze } from './engine/dehaze.js';
     'uSelHue6','uSelSat6','uSelLum6','uSelHue7','uSelSat7','uSelLum7',
     'uSaturation','uVibrance','uHue','uTemperature','uTint','uBwAmount','uMixR','uMixG','uMixB',
     'uDuoAmount','uDuoShadow','uDuoMid','uDuoHighlight','uVignette','uGrain','uSeed','uSplitX','uCompareOn',
-    'uCropOffset','uCropScale','uFlipH','uFlipV','uRotate90','uStraighten', 'uDehaze','uAtmos','uTrans', ...LocalLayers.uniformNames];
+    'uCropOffset','uCropScale','uFlipH','uFlipV','uRotate90','uStraighten', 'uDehaze','uAtmos','uTrans','uFrameAspect','uWarp','uCA','uDefringe', ...LocalLayers.uniformNames];
   const U = {};
   uniformNames.forEach(n => U[n] = gl.getUniformLocation(program, n));
   let transTex = null, transReady = false, atmos = [1,1,1];   // dehaze transmission map
@@ -105,7 +106,8 @@ import { computeDehaze } from './engine/dehaze.js';
     'saturation','vibrance','hue','temperature','tint','dehaze',
     'shadowStrength','midStrength','highlightStrength',
     'bwAmount','mixR','mixG','mixB','duoAmount',
-    'sharpen','clarity','blur','denoise','grain','chromab','vignette','straighten'];
+    'sharpen','clarity','blur','denoise','grain','chromab','vignette','straighten',
+    'distortion','keystoneV','keystoneH','lensZoom','caR','caB','defringe'];
   const colorIds = ['shadowColor','midColor','highlightColor','duoShadow','duoMid','duoHighlight'];
   const selBands = [
     {key:'r', name:'Reds'}, {key:'o', name:'Oranges'}, {key:'y', name:'Yellows'}, {key:'g', name:'Greens'},
@@ -138,6 +140,13 @@ import { computeDehaze } from './engine/dehaze.js';
     const g = parseInt(hex.substr(3,2),16)/255;
     const b = parseInt(hex.substr(5,2),16)/255;
     return [r,g,b];
+  }
+
+  // display-frame aspect (the picture after 90-degree turns); straighten and the lens warp work in it
+  function frameAspect(){ return (rotate90 & 1) ? imgH/imgW : imgW/imgH; }
+  function warpParams(){
+    return { k: getVal('distortion')/100*0.4, zoom: 1 + getVal('lensZoom')/100,
+             kh: getVal('keystoneH')/100*0.5, kv: getVal('keystoneV')/100*0.5 };
   }
 
   function getVal(id){ return parseFloat(document.getElementById(id).value); }
@@ -553,6 +562,11 @@ import { computeDehaze } from './engine/dehaze.js';
     gl.uniform1f(U.uFlipV, flipV?1.0:0.0);
     gl.uniform1f(U.uRotate90, rotate90);
     gl.uniform1f(U.uStraighten, straighten);
+    const wp = warpParams();
+    gl.uniform1f(U.uFrameAspect, frameAspect());
+    gl.uniform4f(U.uWarp, wp.k, wp.zoom, wp.kh, wp.kv);
+    gl.uniform2f(U.uCA, getVal('caR')/100*0.006, getVal('caB')/100*0.006);
+    gl.uniform1f(U.uDefringe, getVal('defringe')/100);
 
     const dehazeAmt = getVal('dehaze')/100;
     if(dehazeAmt !== 0) ensureTrans();
@@ -1369,13 +1383,51 @@ import { computeDehaze } from './engine/dehaze.js';
     setPicking(false); afterColorChange();
   }, true);
 
+  // ---------------- lens: auto horizon, auto chromatic aberration ----------------
+  function grabAnalysis(maxSide, fromCanvas){
+    const src = fromCanvas ? canvas : texSource;
+    const sw = fromCanvas ? canvas.width : imgW, sh = fromCanvas ? canvas.height : imgH;
+    const sc = Math.min(1, maxSide / Math.max(sw, sh));
+    const w = Math.max(8, Math.round(sw * sc)), h = Math.max(8, Math.round(sh * sc));
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(src, 0, 0, w, h);
+    return { w, h, data: x.getImageData(0, 0, w, h).data };
+  }
+  document.getElementById('autoHorizon').addEventListener('click', () => {
+    if(!texture) return;
+    const hint = document.getElementById('horizonHint');
+    const keep = straighten, wasCmp = compareOn;
+    straighten = 0; compareOn = false; local.suspended = true;
+    render(true);
+    let a;
+    try{ a = grabAnalysis(700, true); } finally { straighten = keep; local.suspended = false; compareOn = wasCmp; }
+    const r = detectHorizon(a.data, a.w, a.h);
+    if(r.confidence < 2.5){ hint.textContent = 'No clear horizon or vertical lines found, so nothing was changed.'; render(); return; }
+    const v = Math.max(-45, Math.min(45, Math.round(r.angle * 10) / 10));
+    straighten = v;
+    const el = document.getElementById('straighten'); el.value = v;
+    document.getElementById('straightenV').textContent = v + '°';
+    hint.textContent = Math.abs(v) < 0.1 ? 'Already level.' : 'Straightened by ' + v + '°. Zoom or crop to hide the corners.';
+    render(); scheduleHistogram(); pushHistory();
+  });
+  document.getElementById('autoCA').addEventListener('click', () => {
+    if(!texture) return;
+    const hint = document.getElementById('caHint');
+    const a = grabAnalysis(1000, false), r = detectCA(a.data, a.w, a.h);
+    if(r.confidence < 0.01){ hint.textContent = 'No clear color fringing found.'; return; }
+    const cl = (v) => Math.max(-100, Math.min(100, Math.round(v / 0.006 * 100)));
+    setSlider('caR', cl(r.r)); setSlider('caB', cl(r.b));
+    hint.textContent = 'Set red ' + document.getElementById('caR').value + ', blue ' + document.getElementById('caB').value + '. Use Defringe for any halos left over.';
+    render(); scheduleHistogram(); pushHistory();
+  });
+
   // ---------------- local adjustments + spot removal ----------------
   ui = initLocalUI({
     canvas, canvasInner, local, healer,
     coarse: window.matchMedia('(pointer:coarse)').matches,
     hasImage: () => !!texture,
     getImg: () => ({ w: imgW, h: imgH }),
-    getT: () => ({ cropOffset, cropScale, flipH, flipV, rotate90, straighten }),
+    getT: () => ({ cropOffset, cropScale, flipH, flipV, rotate90, straighten, frameAspect: frameAspect(), warp: warpParams() }),
     render: () => render(),
     scheduleHistogram: () => scheduleHistogram(),
     pushHistory: () => pushHistory(),

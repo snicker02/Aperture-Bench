@@ -11,6 +11,7 @@ export function buildVertexShader(){
     uniform float uFlipV;
     uniform float uRotate90;
     uniform float uStraighten;
+    uniform float uFrameAspect;
 
     void main(){
       vec2 uv = aPos*0.5+0.5;
@@ -18,21 +19,14 @@ export function buildVertexShader(){
       uv = uv*uCropScale + uCropOffset;
 
       vec2 c = uv - 0.5;
+      c.x *= uFrameAspect;
       float rad = uStraighten * 0.017453292519943295;
       float cs = cos(rad); float sn = sin(rad);
       c = vec2(c.x*cs - c.y*sn, c.x*sn + c.y*cs);
+      c.x /= uFrameAspect;
       uv = c + 0.5;
 
-      if(uFlipH > 0.5) uv.x = 1.0 - uv.x;
-      if(uFlipV > 0.5) uv.y = 1.0 - uv.y;
-
-      vec2 c2 = uv - 0.5;
-      if(uRotate90 > 0.5 && uRotate90 < 1.5){ c2 = vec2(c2.y, -c2.x); }
-      else if(uRotate90 > 1.5 && uRotate90 < 2.5){ c2 = vec2(-c2.x, -c2.y); }
-      else if(uRotate90 > 2.5){ c2 = vec2(-c2.y, c2.x); }
-      uv = c2 + 0.5;
-
-      vUv = uv;
+      vUv = uv;   // display-frame coordinates; the fragment shader warps, flips and rotates
       gl_Position = vec4(aPos, 0.0, 1.0);
     }
   `;
@@ -95,6 +89,13 @@ export function buildFragmentShader(maxLayers){
     uniform float uSplitX;
     uniform float uCompareOn;
     uniform float uDehaze;
+    uniform float uFlipH;
+    uniform float uFlipV;
+    uniform float uRotate90;
+    uniform float uFrameAspect;
+    uniform vec4 uWarp;        // distortion k, zoom factor, keystone kh, kv
+    uniform vec2 uCA;          // lateral CA scale correction for red, blue
+    uniform float uDefringe;
     uniform vec3 uAtmos;
     uniform sampler2D uTrans;   // transmission map (R), source space
 
@@ -197,15 +198,46 @@ export function buildFragmentShader(maxLayers){
       return m;
     }
 
+    vec2 toSource(vec2 u){
+      if(uFlipH > 0.5) u.x = 1.0 - u.x;
+      if(uFlipV > 0.5) u.y = 1.0 - u.y;
+      vec2 c2 = u - 0.5;
+      if(uRotate90 > 0.5 && uRotate90 < 1.5){ c2 = vec2(c2.y, -c2.x); }
+      else if(uRotate90 > 1.5 && uRotate90 < 2.5){ c2 = vec2(-c2.x, -c2.y); }
+      else if(uRotate90 > 2.5){ c2 = vec2(-c2.y, c2.x); }
+      return c2 + 0.5;
+    }
+
+    // lens distortion, keystone and zoom, in the (straightened) display frame
+    vec2 warpUV(vec2 u){
+      vec2 p = (u - 0.5) / uWarp.y;
+      float w = max(1.0 - uWarp.w * p.y - uWarp.z * p.x, 0.05);
+      p /= w;
+      if(uWarp.x != 0.0){
+        vec2 q = p * vec2(uFrameAspect, 1.0);
+        q *= 1.0 - uWarp.x * dot(q, q) / (0.25 * (uFrameAspect * uFrameAspect + 1.0));
+        p = q / vec2(uFrameAspect, 1.0);
+      }
+      return p + 0.5;
+    }
+
     void main(){
-      vec2 uv = vUv;
+      vec2 uvPlain = toSource(vUv);
+      vec2 uv = toSource(warpUV(vUv));
+      float inside = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
       vec3 orig;
+      vec2 uvR = 0.5 + (uv - 0.5) * (1.0 + uCA.x);
+      vec2 uvB = 0.5 + (uv - 0.5) * (1.0 + uCA.y);
       if(uChromab > 0.001){
         vec2 dir = uv - 0.5;
         float amt = uChromab * 0.012;
-        orig.r = texture2D(uImage, uv + dir*amt).r;
+        orig.r = texture2D(uImage, uvR + dir*amt).r;
         orig.g = texture2D(uImage, uv).g;
-        orig.b = texture2D(uImage, uv - dir*amt).b;
+        orig.b = texture2D(uImage, uvB - dir*amt).b;
+      } else if(uCA.x != 0.0 || uCA.y != 0.0){
+        orig.r = texture2D(uImage, uvR).r;
+        orig.g = texture2D(uImage, uv).g;
+        orig.b = texture2D(uImage, uvB).b;
       } else {
         orig = texture2D(uImage, uv).rgb;
       }
@@ -224,6 +256,19 @@ export function buildFragmentShader(maxLayers){
       }
 
       vec3 col = orig;
+      // defringe: pull purple / green fringes next to high-contrast edges back toward gray
+      if(uDefringe > 0.001){
+        float yl = dot(orig, vec3(0.299,0.587,0.114));
+        float e1 = abs(dot(texture2D(uImage, uv + vec2(3.0,0.0)*uTexel).rgb, vec3(0.299,0.587,0.114)) - yl);
+        float e2 = abs(dot(texture2D(uImage, uv - vec2(3.0,0.0)*uTexel).rgb, vec3(0.299,0.587,0.114)) - yl);
+        float e3 = abs(dot(texture2D(uImage, uv + vec2(0.0,3.0)*uTexel).rgb, vec3(0.299,0.587,0.114)) - yl);
+        float e4 = abs(dot(texture2D(uImage, uv - vec2(0.0,3.0)*uTexel).rgb, vec3(0.299,0.587,0.114)) - yl);
+        float edge = smoothstep(0.08, 0.3, max(max(e1, e2), max(e3, e4)));
+        float purple = min(orig.r, orig.b) - orig.g;
+        float green = orig.g - max(orig.r, orig.b);
+        float fr = smoothstep(0.02, 0.12, max(purple, green));
+        col = mix(col, vec3(yl), clamp(edge * fr * uDefringe * 1.5, 0.0, 1.0));
+      }
       if(uDenoise > 0.001) col = bilateralDenoise(uv, orig, uDenoise);
       if(uSharpen > 0.001) col = col + (col - blur3) * uSharpen * 2.0;
       if(uClarity != 0.0){
@@ -365,15 +410,15 @@ export function buildFragmentShader(maxLayers){
       if(uShowMask > -0.5) col = mix(col, vec3(1.0, 0.1, 0.1), showM * 0.55);
 
       if(uCompareOn > 0.5){
-        if(vUv.x < uSplitX){
-          gl_FragColor = vec4(orig, origA);
+        if(uvPlain.x < uSplitX){
+          gl_FragColor = vec4(orig * inside, origA * inside);
           return;
-        } else if(vUv.x < uSplitX + 0.0016){
+        } else if(uvPlain.x < uSplitX + 0.0016){
           gl_FragColor = vec4(0.91,0.58,0.29,1.0);
           return;
         }
       }
-      gl_FragColor = vec4(col, origA);
+      gl_FragColor = vec4(col * inside, origA * inside);
     }
   `.replace('__MAXL__', String(maxLayers));
 }

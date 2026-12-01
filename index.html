@@ -83,12 +83,31 @@
           <button id="rotL">⟲ Rotate 90° left</button>
           <button id="rotR">⟳ Rotate 90° right</button>
         </div>
-        <div class="row"><label>Straighten</label><input type="range" id="straighten" min="-45" max="45" value="0"><span class="val" id="straightenV">0°</span></div>
+        <div class="row"><label>Straighten</label><input type="range" id="straighten" min="-45" max="45" step="0.1" value="0"><span class="val" id="straightenV">0°</span></div>
+        <button type="button" class="ghostbtn" id="autoHorizon" style="margin:0 0 4px;">Auto horizon</button>
+        <div class="local-hint" id="horizonHint">Finds the dominant horizontal and vertical lines and levels the picture.</div>
         <div class="row2">
           <button class="ghostbtn" id="cropStart" style="margin-top:0;">Draw crop box</button>
           <button class="ghostbtn" id="cropApply" style="margin-top:0;">Apply crop</button>
         </div>
         <button class="ghostbtn" id="cropReset">Reset crop &amp; transform</button>
+      </div>
+    </details>
+
+    <details id="lensSec">
+      <summary>Lens &amp; perspective</summary>
+      <div class="group-body">
+        <div class="row"><label>Distortion</label><input type="range" id="distortion" min="-100" max="100" value="0"><span class="val" id="distortionV">0</span></div>
+        <div class="row"><label>Vertical</label><input type="range" id="keystoneV" min="-100" max="100" value="0"><span class="val" id="keystoneVV">0</span></div>
+        <div class="row"><label>Horizontal</label><input type="range" id="keystoneH" min="-100" max="100" value="0"><span class="val" id="keystoneHV">0</span></div>
+        <div class="row"><label>Zoom</label><input type="range" id="lensZoom" min="-30" max="100" value="0"><span class="val" id="lensZoomV">0</span></div>
+        <div class="local-hint">Distortion: positive straightens barrel (bowed-out) lines, negative pincushion. Vertical / Horizontal fix converging lines. Zoom in to hide the empty corners.</div>
+        <div class="local-sub">Chromatic aberration</div>
+        <div class="row"><label>Red / cyan</label><input type="range" id="caR" min="-100" max="100" value="0"><span class="val" id="caRV">0</span></div>
+        <div class="row"><label>Blue / yellow</label><input type="range" id="caB" min="-100" max="100" value="0"><span class="val" id="caBV">0</span></div>
+        <div class="row"><label>Defringe</label><input type="range" id="defringe" min="0" max="100" value="0"><span class="val" id="defringeV">0</span></div>
+        <button type="button" class="ghostbtn" id="autoCA">Auto fix color fringes</button>
+        <div class="local-hint" id="caHint">Red / blue sliders fix fringes that grow toward the corners; Defringe removes purple and green halos along edges.</div>
       </div>
     </details>
 
