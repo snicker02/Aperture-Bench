@@ -106,6 +106,21 @@
       </div>
     </details>
 
+    <details id="autoSec">
+      <summary>Color correction</summary>
+      <div class="group-body">
+        <button type="button" class="fullbtn" id="autoBoth">Auto levels + color</button>
+        <div class="local-add" style="grid-template-columns:1fr 1fr;margin-top:6px;">
+          <button type="button" class="ghostbtn" id="autoLevels">Auto levels</button>
+          <button type="button" class="ghostbtn" id="autoColor">Auto color</button>
+        </div>
+        <button type="button" class="ghostbtn" id="wbPick">White balance: pick a neutral point</button>
+        <div class="local-hint" id="wbHint">Click something that should be gray or white and temperature and tint are solved for you.</div>
+        <div class="row"><label>Dehaze</label><input type="range" id="dehaze" min="-100" max="100" value="0"><span class="val" id="dehazeV">0</span></div>
+        <div class="local-hint">Positive removes haze, negative adds it. The haze is estimated from the picture, so it works best on distant, hazy scenes.</div>
+      </div>
+    </details>
+
     <details id="localSec">
       <summary>Local adjustments</summary>
       <div class="group-body">

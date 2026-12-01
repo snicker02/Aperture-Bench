@@ -2,6 +2,7 @@ import { buildVertexShader, buildFragmentShader } from './engine/shaders.js';
 import { LocalLayers } from './engine/local.js';
 import { Healer } from './engine/heal.js';
 import { initLocalUI } from './ui/local-ui.js';
+import { computeDehaze } from './engine/dehaze.js';
 
 (function(){
   const canvas = document.getElementById('view');
@@ -69,15 +70,39 @@ import { initLocalUI } from './ui/local-ui.js';
     'uSelHue6','uSelSat6','uSelLum6','uSelHue7','uSelSat7','uSelLum7',
     'uSaturation','uVibrance','uHue','uTemperature','uTint','uBwAmount','uMixR','uMixG','uMixB',
     'uDuoAmount','uDuoShadow','uDuoMid','uDuoHighlight','uVignette','uGrain','uSeed','uSplitX','uCompareOn',
-    'uCropOffset','uCropScale','uFlipH','uFlipV','uRotate90','uStraighten', ...LocalLayers.uniformNames];
+    'uCropOffset','uCropScale','uFlipH','uFlipV','uRotate90','uStraighten', 'uDehaze','uAtmos','uTrans', ...LocalLayers.uniformNames];
   const U = {};
   uniformNames.forEach(n => U[n] = gl.getUniformLocation(program, n));
+  let transTex = null, transReady = false, atmos = [1,1,1];   // dehaze transmission map
+  const transTexInit = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE4);
+  gl.bindTexture(gl.TEXTURE_2D, transTexInit);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255,255,255,255]));
+  [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE],[gl.TEXTURE_MIN_FILTER, gl.LINEAR],[gl.TEXTURE_MAG_FILTER, gl.LINEAR]]
+    .forEach(([k,v]) => gl.texParameteri(gl.TEXTURE_2D, k, v));
+  gl.activeTexture(gl.TEXTURE0);
+  transTex = transTexInit;
+
+  function ensureTrans(){
+    if(transReady || !texSource) return;
+    const r = computeDehaze(texSource, imgW, imgH);
+    atmos = r.A;
+    if(transTex === transTexInit) transTex = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE4);
+    gl.bindTexture(gl.TEXTURE_2D, transTex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, r.w, r.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, r.data);
+    [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE],[gl.TEXTURE_MIN_FILTER, gl.LINEAR],[gl.TEXTURE_MAG_FILTER, gl.LINEAR]]
+      .forEach(([k,v]) => gl.texParameteri(gl.TEXTURE_2D, k, v));
+    gl.activeTexture(gl.TEXTURE0);
+    transReady = true;
+  }
 
   // ============================================================
   // State
   // ============================================================
   const sliderIds = ['exposure','brightness','contrast','gamma','highlights','shadows','blackpoint','whitepoint',
-    'saturation','vibrance','hue','temperature','tint',
+    'saturation','vibrance','hue','temperature','tint','dehaze',
     'shadowStrength','midStrength','highlightStrength',
     'bwAmount','mixR','mixG','mixB','duoAmount',
     'sharpen','clarity','blur','denoise','grain','chromab','vignette','straighten'];
@@ -443,6 +468,7 @@ import { initLocalUI } from './ui/local-ui.js';
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     texSource = source;
+    transReady = false;
     local.initForImage(imgW, imgH);
     healer.reset();
     dims.textContent = imgW + ' × ' + imgH + 'px';
@@ -527,6 +553,15 @@ import { initLocalUI } from './ui/local-ui.js';
     gl.uniform1f(U.uFlipV, flipV?1.0:0.0);
     gl.uniform1f(U.uRotate90, rotate90);
     gl.uniform1f(U.uStraighten, straighten);
+
+    const dehazeAmt = getVal('dehaze')/100;
+    if(dehazeAmt !== 0) ensureTrans();
+    gl.activeTexture(gl.TEXTURE4);
+    gl.bindTexture(gl.TEXTURE_2D, transTex);
+    gl.uniform1i(U.uTrans, 4);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.uniform1f(U.uDehaze, dehazeAmt);
+    gl.uniform3f(U.uAtmos, atmos[0], atmos[1], atmos[2]);
 
     local.bind(gl, U, imgW/imgH, !!output);
 
@@ -1216,6 +1251,124 @@ import { initLocalUI } from './ui/local-ui.js';
     apply();
   })();
 
+  // ---------------- color correction: white balance picker, auto levels / color ----------------
+  function setSlider(id, v){
+    const el = document.getElementById(id);
+    el.value = Math.round(v);
+    const ve = document.getElementById(id + 'V'); if(ve) ve.textContent = fmt(id, el.value);
+  }
+  // Render the global pipeline with temperature/tint neutral, hand control to fn, then put everything back.
+  function neutralRead(fn, keep){
+    const tEl = document.getElementById('temperature'), nEl = document.getElementById('tint');
+    const t0 = tEl.value, n0 = nEl.value, wasCmp = compareOn;
+    compareOn = false; if(!keep){ tEl.value = 0; nEl.value = 0; } local.suspended = true;
+    render(true);
+    let out;
+    try{ out = fn(); } finally { tEl.value = t0; nEl.value = n0; local.suspended = false; compareOn = wasCmp; render(); }
+    return out;
+  }
+  // temperature/tint are added after gamma: r += .25T - .1N, g += .2N, b -= .25T + .1N. Solve r'=g'=b'.
+  function solveWB(r, g, b){
+    const T = 2 * (b - r), N = (r - g + 0.25 * T) / 0.3;
+    const cl = (v) => Math.max(-100, Math.min(100, v * 100));
+    return { t: cl(T), n: cl(N), clamped: Math.abs(T) > 1 || Math.abs(N) > 1 };
+  }
+  function meanColor(){
+    const w = 200, h = Math.max(1, Math.round(200 * canvas.height / canvas.width));
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(canvas, 0, 0, w, h);
+    const d = x.getImageData(0, 0, w, h).data;
+    let sr = 0, sg = 0, sb = 0, sw = 0, ar = 0, ag = 0, ab = 0;
+    for(let i = 0; i < d.length; i += 4){
+      const l = (d[i] * 0.299 + d[i+1] * 0.587 + d[i+2] * 0.114) / 255;
+      ar += d[i]; ag += d[i+1]; ab += d[i+2];
+      if(l > 0.08 && l < 0.92){ sr += d[i]; sg += d[i+1]; sb += d[i+2]; sw++; }
+    }
+    const n = d.length / 4;
+    return sw > n * 0.05 ? [sr/sw/255, sg/sw/255, sb/sw/255] : [ar/n/255, ag/n/255, ab/n/255];
+  }
+  function autoLevels(){
+    const long = Math.max(imgW, imgH), sc = Math.min(1, 400 / long);
+    const w = Math.max(1, Math.round(imgW * sc)), h = Math.max(1, Math.round(imgH * sc));
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(texSource, 0, 0, w, h);
+    const d = x.getImageData(0, 0, w, h).data, hist = new Uint32Array(256);
+    for(let i = 0; i < d.length; i += 4) hist[Math.round(d[i] * 0.299 + d[i+1] * 0.587 + d[i+2] * 0.114)]++;
+    const n = w * h, lo = n * 0.003, hi = n * 0.997;
+    let acc = 0, bp = 0, wp = 255;
+    for(let i = 0; i < 256; i++){ acc += hist[i]; if(acc >= lo){ bp = i; break; } }
+    acc = 0;
+    for(let i = 0; i < 256; i++){ acc += hist[i]; if(acc >= hi){ wp = i; break; } }
+    bp = Math.max(0, Math.min(80, bp)); wp = Math.max(120, Math.min(255, wp));
+    if(wp - bp < 40){ bp = 0; wp = 255; }
+    setSlider('blackpoint', bp); setSlider('whitepoint', wp);
+    return { bp, wp };
+  }
+  function autoColor(){
+    setSlider('temperature', 0); setSlider('tint', 0);
+    const m = neutralRead(meanColor), r = solveWB(m[0], m[1], m[2]);
+    setSlider('temperature', r.t); setSlider('tint', r.n);
+    // clipping makes the first solve slightly off: refine against the corrected render
+    for(let i = 0; i < 3; i++){
+      const m2 = neutralRead(meanColor, true), d = solveWB(m2[0], m2[1], m2[2]);
+      if(Math.abs(d.t) < 0.5 && Math.abs(d.n) < 0.5) break;
+      r.t = Math.max(-100, Math.min(100, r.t + d.t)); r.n = Math.max(-100, Math.min(100, r.n + d.n));
+      setSlider('temperature', r.t); setSlider('tint', r.n);
+    }
+    r.clamped = r.clamped || Math.abs(r.t) >= 99.5 || Math.abs(r.n) >= 99.5;
+    return r;
+  }
+  function afterColorChange(){ render(); scheduleHistogram(); pushHistory(); }
+  const hintEl = document.getElementById('wbHint');
+  const WB_HINT = hintEl.textContent;
+  document.getElementById('autoLevels').addEventListener('click', () => {
+    if(!texture) return;
+    const r = autoLevels(); hintEl.textContent = 'Auto levels: black point ' + r.bp + ', white point ' + r.wp + '.'; afterColorChange();
+  });
+  document.getElementById('autoColor').addEventListener('click', () => {
+    if(!texture) return;
+    const r = autoColor(); hintEl.textContent = 'Auto color: temperature ' + Math.round(r.t) + ', tint ' + Math.round(r.n) + (r.clamped ? ' (strong cast, limited by the slider range).' : '.'); afterColorChange();
+  });
+  document.getElementById('autoBoth').addEventListener('click', () => {
+    if(!texture) return;
+    const l = autoLevels(); render(); const r = autoColor();
+    hintEl.textContent = 'Levels ' + l.bp + '–' + l.wp + ', temperature ' + Math.round(r.t) + ', tint ' + Math.round(r.n) + (r.clamped ? ' (strong cast, limited by the slider range).' : '.'); afterColorChange();
+  });
+
+  let picking = false;
+  const pickBtn2 = document.getElementById('wbPick');
+  function setPicking(on){
+    picking = on && !!texture;
+    document.body.classList.toggle('picking', picking);
+    pickBtn2.classList.toggle('active', picking);
+    pickBtn2.textContent = picking ? 'Click the picture… (Esc cancels)' : 'White balance: pick a neutral point';
+    if(picking && ui) ui.setTool('');
+  }
+  pickBtn2.addEventListener('click', () => setPicking(!picking));
+  window.addEventListener('keydown', (e) => { if(e.key === 'Escape' && picking) setPicking(false); });
+  canvasInner.addEventListener('pointerdown', (e) => {
+    if(!picking) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    const rc = canvas.getBoundingClientRect();
+    const u = (e.clientX - rc.left) / rc.width, v = (e.clientY - rc.top) / rc.height;
+    if(u < 0 || u > 1 || v < 0 || v > 1) return;
+    const px = Math.min(canvas.width - 1, Math.floor(u * canvas.width)), py = Math.min(canvas.height - 1, Math.floor(v * canvas.height));
+    const rad = Math.max(1, Math.round(Math.max(canvas.width, canvas.height) / 300)) + 2;
+    const x0 = Math.max(0, px - rad), y0 = Math.max(0, canvas.height - 1 - py - rad);
+    const x1 = Math.min(canvas.width - 1, px + rad), y1 = Math.min(canvas.height - 1, canvas.height - 1 - py + rad);
+    const m = neutralRead(() => {
+      const bw = x1 - x0 + 1, bh = y1 - y0 + 1, buf = new Uint8Array(bw * bh * 4);
+      gl.readPixels(x0, y0, bw, bh, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+      let r = 0, g = 0, b = 0; const n = bw * bh;
+      for(let i = 0; i < buf.length; i += 4){ r += buf[i]; g += buf[i+1]; b += buf[i+2]; }
+      return [r/n/255, g/n/255, b/n/255];
+    });
+    const r = solveWB(m[0], m[1], m[2]);
+    setSlider('temperature', r.t); setSlider('tint', r.n);
+    hintEl.textContent = 'Picked: temperature ' + Math.round(r.t) + ', tint ' + Math.round(r.n) + (r.clamped ? ' (that point is far from neutral, the sliders hit their limit).' : '.');
+    setPicking(false); afterColorChange();
+  }, true);
+
   // ---------------- local adjustments + spot removal ----------------
   ui = initLocalUI({
     canvas, canvasInner, local, healer,
@@ -1234,7 +1387,7 @@ import { initLocalUI } from './ui/local-ui.js';
       render(); scheduleHistogram(); return true;
     },
   });
-  window.__ab = { local, healer, render, get state(){ return { imgW, imgH, outW, outH }; }, snapshotState, applyState, pushHistory };
+  window.__ab = { local, healer, render, getTrans: () => ({ atmos, transReady }), get state(){ return { imgW, imgH, outW, outH }; }, snapshotState, applyState, pushHistory };
 
   // ---------------- shared image shelf (snicker02.github.io/shared/bridge.js) ----------------
   const shelfBtn = document.getElementById('shelfBtn');
