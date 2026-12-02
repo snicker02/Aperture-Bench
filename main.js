@@ -72,7 +72,7 @@ import { parseCube } from './engine/lut.js';
     'uSelHue6','uSelSat6','uSelLum6','uSelHue7','uSelSat7','uSelLum7',
     'uSaturation','uVibrance','uHue','uTemperature','uTint','uBwAmount','uMixR','uMixG','uMixB',
     'uDuoAmount','uDuoShadow','uDuoMid','uDuoHighlight','uVignette','uGrain','uSeed','uSplitX','uCompareOn',
-    'uCropOffset','uCropScale','uFlipH','uFlipV','uRotate90','uStraighten', 'uDehaze','uAtmos','uTrans','uFrameAspect','uWarp','uCA','uDefringe','uLut','uLutSize','uLutAmt','uLutMin','uLutMax', ...LocalLayers.uniformNames];
+    'uCropOffset','uCropScale','uFlipH','uFlipV','uRotate90','uStraighten', 'uDehaze','uAtmos','uTrans','uFrameAspect','uWarp','uCA','uDefringe','uToon','uToonSat','uLut','uLutSize','uLutAmt','uLutMin','uLutMax', ...LocalLayers.uniformNames];
   const U = {};
   uniformNames.forEach(n => U[n] = gl.getUniformLocation(program, n));
   let transTex = null, transReady = false, atmos = [1,1,1];   // dehaze transmission map
@@ -117,7 +117,8 @@ import { parseCube } from './engine/lut.js';
     'shadowStrength','midStrength','highlightStrength',
     'bwAmount','mixR','mixG','mixB','duoAmount',
     'sharpen','clarity','blur','denoise','grain','chromab','vignette','straighten',
-    'distortion','keystoneV','keystoneH','lensZoom','caR','caB','defringe','lutAmt'];
+    'distortion','keystoneV','keystoneH','lensZoom','caR','caB','defringe','lutAmt','toon','toonBands','toonEdge','toonSat','toonSmooth'];
+  const SLIDER_DEF = {gamma:100, whitepoint:255, toonBands:5, toonEdge:40, toonSat:40, toonSmooth:30};
   const colorIds = ['shadowColor','midColor','highlightColor','duoShadow','duoMid','duoHighlight'];
   const selBands = [
     {key:'r', name:'Reds'}, {key:'o', name:'Oranges'}, {key:'y', name:'Yellows'}, {key:'g', name:'Greens'},
@@ -577,6 +578,8 @@ import { parseCube } from './engine/lut.js';
     gl.uniform4f(U.uWarp, wp.k, wp.zoom, wp.kh, wp.kv);
     gl.uniform2f(U.uCA, getVal('caR')/100*0.006, getVal('caB')/100*0.006);
     gl.uniform1f(U.uDefringe, getVal('defringe')/100);
+    gl.uniform4f(U.uToon, getVal('toon')/100, getVal('toonBands'), getVal('toonEdge')/100*12, getVal('toonSmooth')/100*6);
+    gl.uniform1f(U.uToonSat, getVal('toonSat')/100);
 
     const dehazeAmt = getVal('dehaze')/100;
     if(dehazeAmt !== 0) ensureTrans();
@@ -633,7 +636,7 @@ import { parseCube } from './engine/lut.js';
   document.getElementById('resetAll').addEventListener('click', () => {
     sliderIds.forEach(id => {
       const el = document.getElementById(id);
-      el.value = id === 'gamma' ? 100 : (id === 'whitepoint' ? 255 : 0);
+      el.value = SLIDER_DEF[id] !== undefined ? SLIDER_DEF[id] : 0;
       const valEl = document.getElementById(id+'V');
       if(valEl) valEl.textContent = fmt(id, el.value);
     });
@@ -674,7 +677,7 @@ import { parseCube } from './engine/lut.js';
     const p = presets[btn.dataset.preset] || {};
     sliderIds.forEach(id => {
       const el = document.getElementById(id);
-      const def = id === 'gamma' ? 100 : (id === 'whitepoint' ? 255 : 0);
+      const def = SLIDER_DEF[id] !== undefined ? SLIDER_DEF[id] : 0;
       el.value = p[id] !== undefined ? p[id] : def;
       const valEl = document.getElementById(id+'V');
       if(valEl) valEl.textContent = fmt(id, el.value);
