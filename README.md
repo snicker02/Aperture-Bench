@@ -10,6 +10,7 @@ Global light / curves / colour / selective colour / B&W / duotone / detail (bila
 **Color correction**: white balance picker, auto levels / color, dehaze.
 
 **Look**: import `.cube` 3D LUTs with an amount slider.
+**Toon**: cartoon / cel look. The picture is cut into flat colour bands (2-12) with black outlines where they meet, with vividness and smoothing controls. Sizes follow the image height, so the preview and the export match.
 
 **Lens & perspective**: distortion, vertical / horizontal keystone (with auto-detect from converging lines), zoom, red / blue chromatic aberration (with auto detect), defringe, and auto horizon next to Straighten.
 

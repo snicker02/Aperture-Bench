@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Aperture Bench — Image Adjustment Studio</title>
-<link rel="stylesheet" href="css/style.css?v=1.1.0">
+<link rel="stylesheet" href="css/style.css?v=1.2.0">
   <meta name="application-name" content="Aperture Bench">
 <script src="snicker-ui.js?v=1.0.1"></script>
 <!-- GoatCounter analytics (privacy-friendly, no cookies) -->
@@ -150,6 +150,19 @@
         </div>
         <div class="local-hint" id="lutHint">Load a .cube file to apply a color look. It stays loaded when you open another picture.</div>
         <div class="row"><label>LUT amount</label><input type="range" id="lutAmt" min="0" max="100" value="0"><span class="val" id="lutAmtV">0</span></div>
+      </div>
+    </details>
+
+    <details id="toonSec">
+      <summary>Toon</summary>
+      <div class="group-body">
+        <div class="row"><label>Amount</label><input type="range" id="toon" min="0" max="100" value="0"><span class="val" id="toonV">0</span></div>
+        <div class="local-hint">Cartoon look: the picture is cut into flat colour bands with black outlines where they meet. Raise Amount to turn it on.</div>
+        <div class="row"><label>Colour bands</label><input type="range" id="toonBands" min="2" max="12" value="5"><span class="val" id="toonBandsV">5</span></div>
+        <div class="row"><label>Outline</label><input type="range" id="toonEdge" min="0" max="100" value="40"><span class="val" id="toonEdgeV">40</span></div>
+        <div class="row"><label>Vividness</label><input type="range" id="toonSat" min="0" max="100" value="40"><span class="val" id="toonSatV">40</span></div>
+        <div class="row"><label>Smoothing</label><input type="range" id="toonSmooth" min="0" max="100" value="30"><span class="val" id="toonSmoothV">30</span></div>
+        <div class="local-hint">Smoothing rounds off noise and small details before the bands are cut. Sizes follow the image height, so a preview and the export match.</div>
       </div>
     </details>
 
@@ -352,6 +365,6 @@ if(location.protocol === 'file:'){
   });
 }
 </script>
-<script type="module" src="main.js?v=1.1.0"></script>
+<script type="module" src="main.js?v=1.2.0"></script>
 </body>
 </html>

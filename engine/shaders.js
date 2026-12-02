@@ -96,6 +96,8 @@ export function buildFragmentShader(maxLayers){
     uniform vec4 uWarp;        // distortion k, zoom factor, keystone kh, kv
     uniform vec2 uCA;          // lateral CA scale correction for red, blue
     uniform float uDefringe;
+    uniform vec4 uToon;        // amount, bands, outline width (units of 1/800 image height), smoothing
+    uniform float uToonSat;
     uniform sampler2D uLut;
     uniform float uLutSize;
     uniform float uLutAmt;
@@ -225,6 +227,18 @@ export function buildFragmentShader(maxLayers){
       }
       return p + 0.5;
     }
+
+    // ---- toon: smoothed luminance of the source and its colour band ----
+    float toonLum(vec2 p, float s){
+      vec2 o = vec2(s) * uTexel;
+      float l = dot(texture2D(uImage, p).rgb, vec3(0.299,0.587,0.114));
+      l += dot(texture2D(uImage, p + vec2(o.x, 0.0)).rgb, vec3(0.299,0.587,0.114));
+      l += dot(texture2D(uImage, p - vec2(o.x, 0.0)).rgb, vec3(0.299,0.587,0.114));
+      l += dot(texture2D(uImage, p + vec2(0.0, o.y)).rgb, vec3(0.299,0.587,0.114));
+      l += dot(texture2D(uImage, p - vec2(0.0, o.y)).rgb, vec3(0.299,0.587,0.114));
+      return l * 0.2;
+    }
+    float toonBand(float l, float n){ return floor(clamp(l, 0.0, 0.9999) * n); }
 
     vec3 applyLut(vec3 c){
       c = clamp((c - uLutMin) / (uLutMax - uLutMin), 0.0, 1.0);
@@ -380,6 +394,38 @@ export function buildFragmentShader(maxLayers){
       // ---- 3D LUT look ----
       if(uLutAmt > 0.001){
         col = mix(col, applyLut(clamp(col, 0.0, 1.0)), uLutAmt);
+      }
+
+      // ---- toon: flat colour bands with outlines (cartoon / cel look) ----
+      if(uToon.x > 0.001){
+        float unit = 1.0 / (800.0 * max(uTexel.x, uTexel.y));   // pixels per 1/800 of the shorter side
+        float sm = max(1.0, uToon.w * unit);
+        float nB = uToon.y;
+        float lo = toonLum(uv, sm);
+        float bandC = toonBand(lo, nB);
+        // fill: the band's brightness (a little brighter toward its top edge), keeping the colour of the pixel
+        float t = clamp(lo * nB - bandC, 0.0, 1.0);
+        float qL = (bandC + 0.5) / nB + 0.18 / nB * (t - 0.5);
+        float colL = dot(col, vec3(0.299,0.587,0.114));
+        float origL = dot(orig, vec3(0.299,0.587,0.114));
+        qL += colL - origL;                       // exposure / tone changes still shift the whole look
+        vec3 chroma = col / max(colL, 0.03);
+        vec3 toon = chroma * max(qL, 0.0);
+        float gl2 = dot(toon, vec3(0.299,0.587,0.114));
+        toon = mix(vec3(gl2), toon, 1.0 + uToonSat);
+        // outlines where the band changes (and strong edges)
+        float wd = uToon.z * unit * 0.5;
+        float outline = 0.0;
+        if(wd > 0.1){
+          float d = max(wd, 1.0);
+          float b1 = toonBand(toonLum(uv + vec2(d, 0.0) * uTexel, sm), nB);
+          float b2 = toonBand(toonLum(uv - vec2(d, 0.0) * uTexel, sm), nB);
+          float b3 = toonBand(toonLum(uv + vec2(0.0, d) * uTexel, sm), nB);
+          float b4 = toonBand(toonLum(uv - vec2(0.0, d) * uTexel, sm), nB);
+          outline = (b1 != bandC || b2 != bandC || b3 != bandC || b4 != bandC) ? 1.0 : 0.0;
+        }
+        toon = mix(toon, vec3(0.0), outline);
+        col = mix(col, clamp(toon, 0.0, 1.0), uToon.x);
       }
 
       // ---- local adjustments, applied on top of the global result ----
