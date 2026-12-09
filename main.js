@@ -949,7 +949,10 @@ import { parseCube } from './engine/lut.js';
     render(true);
     const mime = formatSel.value;
     const q = parseInt(qualitySlider.value,10)/100;
-    canvas.toBlob((blob) => {
+    // a size from the kit's Export panel: resample the full-resolution render (halving steps keep downscales clean)
+    const want = window.__abExportSize; window.__abExportSize = null;
+    const out = (want && (want[0] !== canvas.width || want[1] !== canvas.height)) ? resampleCanvas(canvas, want[0], want[1]) : canvas;
+    out.toBlob((blob) => {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       const ext = mime === 'image/png' ? 'png' : (mime === 'image/webp' ? 'webp' : 'jpg');
@@ -960,6 +963,19 @@ import { parseCube } from './engine/lut.js';
       compareOn = wasCompare; render();
     }, mime, mime === 'image/png' ? undefined : q);
   });
+
+  function resampleCanvas(src, w, h){
+    let cur = src, cw = src.width, ch = src.height;
+    while(cw / 2 >= w && ch / 2 >= h){
+      const t = document.createElement('canvas'); t.width = Math.round(cw / 2); t.height = Math.round(ch / 2);
+      const g = t.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+      g.drawImage(cur, 0, 0, t.width, t.height); cur = t; cw = t.width; ch = t.height;
+    }
+    const o = document.createElement('canvas'); o.width = w; o.height = h;
+    const g = o.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    g.drawImage(cur, 0, 0, w, h);
+    return o;
+  }
 
   // ---------------- history (undo/redo) ----------------
   let historyStack = [];
