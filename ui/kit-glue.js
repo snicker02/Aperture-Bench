@@ -19,7 +19,7 @@
   });
   var loaded = function () { var s = window.__ab && window.__ab.state; return !!(s && s.outW); };
   var kit = window.SnickerKit.create({
-    app: 'Aperture Bench', version: '2.0.0',
+    app: 'Aperture Bench', version: '2.0.1',
     viewer: $('abStage'),
     sections: sections,
     presets: presets, presetFiles: false,
@@ -35,18 +35,19 @@
       shelf: window.SnickerShelf ? function () { $('shelfBtn').click(); } : null
     },
     export: {
-      formats: ['png', 'jpg', 'webp'], defaults: { fmt: 'jpg', q: 0.9 },
+      formats: ['png', 'jpg', 'webp'], defaults: { fmt: 'jpg', q: 0.9 }, maxSize: 12000,
       source: function () { var s = window.__ab && window.__ab.state; return s && s.outW ? [s.outW, s.outH] : null; },
       run: function (o) {
         if (!loaded()) { kit.toast('Load an image first'); return; }
         var f = $('format'), q = $('quality');
+        window.__abExportSize = [o.w, o.h];
         f.value = o.mime; f.dispatchEvent(new Event('change'));
         q.value = Math.round(o.quality * 100); q.dispatchEvent(new Event('input'));
         $('downloadBtn').click();
         kit.toast('Exported ' + o.w + ' × ' + o.h + ' ' + o.ext.toUpperCase());
       }
     },
-    about: 'Client-side image adjustment: nothing leaves your browser. Drop or open a picture, then open any section from the list on the left. Drag values left or right; the palette fades so you can see the picture. Exports render at the full resolution of the picture.'
+    about: 'Client-side image adjustment: nothing leaves your browser. Drop or open a picture, then open any section from the list on the left. Drag values left or right; the palette fades so you can see the picture. Export renders at the picture\'s full resolution and resizes to the size you pick, keeping its shape.'
   });
   ['undoBtn', 'redoBtn'].forEach(function (id) {
     new MutationObserver(function () { kit.syncHistory(); }).observe($(id), { attributes: true, attributeFilter: ['disabled'] });

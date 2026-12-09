@@ -2,7 +2,7 @@
 
 Browser image adjustment studio (WebGL1, no dependencies). Live: https://snicker02.github.io/Aperture-Bench/
 
-Version 2.0.0
+Version 2.0.1
 
 ## Features
 Global light / curves / colour / selective colour / B&W / duotone / detail (bilateral denoise, sharpen, clarity) / effects, crop & straighten, presets, batch export, undo/redo, before/after compare.
@@ -40,9 +40,10 @@ The app uses ES modules, which browsers block on `file://`. Serve the folder:
 
 ## Controls
 
-Desktop uses snicker-kit, the shared snicker02 controls loaded from the site root. Every panel section is listed on the left and opens as a floating palette over the picture. Drag any value left or right to change it (Shift fine, Ctrl coarse), click to type, double-click to reset. Palettes fade while you drag so you can see the picture. The top bar has Open, Presets, Export (PNG / JPG / WebP at full resolution), Undo / Redo, Reset, search, Shelf, theme and Help. Phones keep the docked picture with tabs under it.
+Desktop uses snicker-kit, the shared snicker02 controls loaded from the site root. Every panel section is listed on the left and opens as a floating palette over the picture. Drag any value left or right to change it (Shift fine, Ctrl coarse), click to type, double-click to reset. Palettes fade while you drag so you can see the picture. The top bar has Open, Presets, Export (PNG / JPG / WebP, width × height with shape-keeping presets), Undo / Redo, Reset, search, Shelf, theme and Help. Phones keep the docked picture with tabs under it.
 
 ## Changelog
 
+- 2.0.1: Export panel has width × height and presets that keep the picture's shape (full resolution, 2×, 50%, 25%, long edge); the render is resized to that size.
 - 2.0.0: Desktop now uses snicker-kit. Floating palettes in place of the long side panel, compact drag fields, search across every setting, Presets / Export / Undo / Reset in the standard top bar. All the image processing is unchanged.
 - 1.2.0: Toon, lens & perspective, spot removal, local adjustments, LUTs, dehaze.
