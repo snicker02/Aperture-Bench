@@ -2,6 +2,8 @@
 
 Browser image adjustment studio (WebGL1, no dependencies). Live: https://snicker02.github.io/Aperture-Bench/
 
+Version 2.0.0
+
 ## Features
 Global light / curves / colour / selective colour / B&W / duotone / detail (bilateral denoise, sharpen, clarity) / effects, crop & straighten, presets, batch export, undo/redo, before/after compare.
 
@@ -33,4 +35,14 @@ The app uses ES modules, which browsers block on `file://`. Serve the folder:
     engine/lens.js        horizon, keystone and chromatic-aberration detection
     engine/lut.js         .cube 3D LUT parser
     ui/local-ui.js        Local adjustments + Spot removal panels, on-picture handles
+    ui/kit-glue.js        hands the panels to snicker-kit (the shared snicker02 controls) and wires its top bar
     snicker-ui.js         shared themes + export naming
+
+## Controls
+
+Desktop uses snicker-kit, the shared snicker02 controls loaded from the site root. Every panel section is listed on the left and opens as a floating palette over the picture. Drag any value left or right to change it (Shift fine, Ctrl coarse), click to type, double-click to reset. Palettes fade while you drag so you can see the picture. The top bar has Open, Presets, Export (PNG / JPG / WebP at full resolution), Undo / Redo, Reset, search, Shelf, theme and Help. Phones keep the docked picture with tabs under it.
+
+## Changelog
+
+- 2.0.0: Desktop now uses snicker-kit. Floating palettes in place of the long side panel, compact drag fields, search across every setting, Presets / Export / Undo / Reset in the standard top bar. All the image processing is unchanged.
+- 1.2.0: Toon, lens & perspective, spot removal, local adjustments, LUTs, dehaze.

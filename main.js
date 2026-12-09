@@ -131,9 +131,9 @@ import { parseCube } from './engine/lut.js';
     const row = document.createElement('div');
     row.className = 'selband';
     row.innerHTML = `<span class="swname">${b.name}</span>
-      <input type="range" id="selH${i}" min="-30" max="30" value="0">
-      <input type="range" id="selS${i}" min="-100" max="100" value="0">
-      <input type="range" id="selL${i}" min="-100" max="100" value="0">`;
+      <input type="range" id="selH${i}" min="-30" max="30" value="0" data-label="Hue">
+      <input type="range" id="selS${i}" min="-100" max="100" value="0" data-label="Sat">
+      <input type="range" id="selL${i}" min="-100" max="100" value="0" data-label="Lum">`;
     selBody.appendChild(row);
   });
 
@@ -1205,86 +1205,19 @@ import { parseCube } from './engine/lut.js';
 
   window.addEventListener('resize', () => { if(cropping) positionCropOverlay(); });
 
-  // ---------------- phone layout: docked view, tabs underneath ----------------
-  (function phoneLayout(){
-    const aside = document.querySelector('aside');
-    const asideBody = document.createElement('div');
-    asideBody.id = 'asideBody';
-    while(aside.firstChild) asideBody.appendChild(aside.firstChild);
-    const bar = document.createElement('div');
-    bar.className = 'ab-tabs';
-    bar.setAttribute('role', 'tablist');
-    aside.appendChild(bar);
-    aside.appendChild(asideBody);
-
-    // one tab per panel section, labelled with the section's own heading
-    const sections = [];
-    let presetsSec = null;
-    [...asideBody.children].forEach(el => {
-      if(el.matches('details')) sections.push({ label: el.querySelector('summary').textContent.trim(), els: [el] });
-      else if(el.classList.contains('presets')){ presetsSec = { label: 'Presets', els: [el] }; sections.push(presetsSec); }
-      else if(el.id === 'resetAll' && presetsSec) presetsSec.els.push(el);
-      else if(sections.length) sections[sections.length-1].els.push(el);
-    });
-    const KEY = 'aperture-bench.tab';
-    let cur = null;
-    try{ cur = localStorage.getItem(KEY); }catch(e){}
-    const btns = sections.map(sec => {
-      const b = document.createElement('button');
-      b.type = 'button'; b.textContent = sec.label; b.setAttribute('role', 'tab');
-      b.addEventListener('click', () => select(sec.label));
-      bar.appendChild(b);
-      return b;
-    });
-    function select(label){
-      const sec = sections.find(x => x.label === label) || sections[0];
-      cur = sec.label;
-      try{ localStorage.setItem(KEY, cur); }catch(e){}
-      sections.forEach((x, i) => {
-        const on = x === sec;
-        x.els.forEach(el => el.classList.toggle('tabon', on));
-        btns[i].classList.toggle('on', on);
-        btns[i].setAttribute('aria-selected', on ? 'true' : 'false');
-      });
-      asideBody.scrollTop = 0;
-      const b = btns[sections.indexOf(sec)];
-      const off = b.getBoundingClientRect().left - bar.getBoundingClientRect().left;
-      bar.scrollLeft = Math.max(0, bar.scrollLeft + off - (bar.clientWidth - b.offsetWidth) / 2);
-    }
-
-    // the view is sized from its own box, not the window
+  // ---------------- the view sizes itself from its own box (snicker-kit docks it; phones get the kit's tabs) ----------------
+  (function fitLayout(){
     function fitView(){
-      if(document.body.classList.contains('tabbed')){
-        const cs = getComputedStyle(canvasWrap);
-        const w = canvasWrap.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 2;
-        const h = canvasWrap.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - 2;
-        canvas.style.maxWidth = Math.max(40, w) + 'px';
-        canvas.style.maxHeight = Math.max(40, h) + 'px';
-      } else {
-        canvas.style.maxWidth = '';
-        canvas.style.maxHeight = '';
-      }
+      const cs = getComputedStyle(canvasWrap);
+      const w = canvasWrap.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 2;
+      const h = canvasWrap.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - 2;
+      canvas.style.maxWidth = Math.max(40, w) + 'px';
+      canvas.style.maxHeight = Math.max(40, h) + 'px';
       if(cropping) positionCropOverlay();
-    }
-
-    const mq = window.matchMedia('(max-width: 760px), (max-height: 500px) and (orientation: landscape)');
-    const openState = new Map();
-    function apply(){
-      const on = mq.matches;
-      if(on !== document.body.classList.contains('tabbed')){
-        document.body.classList.toggle('tabbed', on);
-        asideBody.querySelectorAll(':scope > details').forEach(d => {
-          if(on){ openState.set(d, d.open); d.open = true; }
-          else if(openState.has(d)) d.open = openState.get(d);
-        });
-        if(on) select(cur);
-      }
-      fitView();
     }
     if(window.ResizeObserver) new ResizeObserver(fitView).observe(canvasWrap);
     else window.addEventListener('resize', fitView);
-    if(mq.addEventListener) mq.addEventListener('change', apply); else mq.addListener(apply);
-    apply();
+    fitView();
   })();
 
   // ---------------- color correction: white balance picker, auto levels / color ----------------

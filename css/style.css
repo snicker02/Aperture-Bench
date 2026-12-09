@@ -1,21 +1,29 @@
+/* Aperture Bench. Page layout, panels, fields and the top bar come from snicker-kit (snicker02.github.io/snicker-kit.css);
+   this file styles the picture area and Aperture's own widgets. */
+.sk-view > .stage{position:absolute;inset:0;}
+body.tabbed .canvas-wrap{padding:8px;overflow:hidden;}
+body.tabbed canvas#view{box-shadow:none;}
+body.tabbed .dropzone{padding:20px 16px;}
+body.tabbed .scope-box{padding:5px 12px 6px;}
+body.tabbed .scope-box h3{margin-bottom:3px;}
+body.tabbed canvas#hist{height:28px;}
+body.tabbed .filebar{flex-wrap:nowrap;overflow-x:auto;padding:5px 12px;scrollbar-width:none;}
+body.tabbed .filebar::-webkit-scrollbar{display:none;}
+body.tabbed .filebar button{white-space:nowrap;}
+.sk-legacy .row2{margin-bottom:0;}
+.sk-legacy .local-hint,.sk-legacy .curve-hint{margin:2px 0;}
+.sk-legacy .ghostbtn{margin-top:0;}
+.sk-legacy .fullbtn{min-height:30px;}
+#selectiveBody > .selband:first-child{display:none;}
+.selband.sk-subgrid{grid-template-columns:repeat(3,minmax(0,1fr));}
+.selband .swname{font-size:.68rem;color:var(--text-dim);}
+#curveCanvas{max-width:256px;}
 :root{
   --bg:#0c0c0e; --panel:#151517; --panel-2:#1c1c1f; --line:#2a2a2e;
   --text:#e9e7e2; --text-dim:#8c8a86; --accent:#e8934a; --accent-dim:#7a5030;
 }
 *{box-sizing:border-box;}
-html,body{height:100%;}
-body{margin:0;background:var(--bg);color:var(--text);font-family:'Segoe UI',ui-sans-serif,-apple-system,BlinkMacSystemFont,sans-serif;display:flex;flex-direction:column;min-height:100vh;}
-header{padding:16px 24px 12px;border-bottom:1px solid var(--line);display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;}
-header h1{font-size:1.05rem;letter-spacing:.06em;text-transform:uppercase;margin:0;font-weight:700;}
-header h1 span{color:var(--accent);}
-header .sub{font-size:.75rem;color:var(--text-dim);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;}
-header .hist-btns{margin-left:auto;display:flex;gap:6px;}
-header .hist-btns button{background:var(--panel-2);border:1px solid var(--line);color:var(--text-dim);padding:6px 10px;border-radius:3px;font-size:.72rem;cursor:pointer;}
-header .hist-btns button:disabled{opacity:.35;cursor:default;}
-header .hist-btns button:not(:disabled):hover{color:var(--accent);border-color:var(--accent);}
 
-main{flex:1;display:grid;grid-template-columns:1fr 360px;gap:1px;background:var(--line);min-height:0;}
-@media (max-width:900px){ main{grid-template-columns:1fr;} }
 
 .stage{background:var(--bg);display:flex;flex-direction:column;min-height:0;position:relative;}
 .canvas-wrap{flex:1;display:flex;align-items:center;justify-content:center;padding:24px;min-height:0;position:relative;overflow:auto;}
@@ -51,14 +59,6 @@ canvas#hist{width:100%;height:56px;display:block;}
 .filebar button{background:var(--panel-2);border:1px solid var(--line);color:var(--text);padding:5px 10px;border-radius:3px;font-size:.72rem;cursor:pointer;}
 .filebar button:hover{border-color:var(--accent);color:var(--accent);}
 
-aside{background:var(--panel);overflow-y:auto;padding:12px 18px 40px;}
-details{margin-bottom:10px;border-bottom:1px solid var(--line);padding-bottom:8px;}
-details[open]{padding-bottom:14px;}
-summary{font-size:.68rem;letter-spacing:.12em;text-transform:uppercase;color:var(--accent);font-weight:700;cursor:pointer;padding:8px 0;list-style:none;display:flex;align-items:center;justify-content:space-between;}
-summary::-webkit-details-marker{display:none;}
-summary:after{content:'+';font-size:1rem;color:var(--text-dim);}
-details[open] summary:after{content:'–';}
-.group-body{padding-top:4px;}
 
 .row{display:grid;grid-template-columns:78px 1fr 42px;align-items:center;gap:8px;margin-bottom:9px;}
 .row label{font-size:.72rem;color:var(--text-dim);}
@@ -67,9 +67,6 @@ input[type=range]{-webkit-appearance:none;width:100%;height:3px;background:var(-
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;border-radius:50%;background:var(--accent);cursor:pointer;margin-top:-4.5px;border:2px solid #0c0c0e;}
 input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:var(--accent);cursor:pointer;border:2px solid #0c0c0e;}
 
-.presets{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;}
-.presets button{background:var(--panel-2);border:1px solid var(--line);color:var(--text-dim);font-size:.68rem;padding:5px 9px;border-radius:3px;cursor:pointer;}
-.presets button:hover{color:var(--accent);border-color:var(--accent);}
 
 select{background:var(--panel-2);color:var(--text);border:1px solid var(--line);border-radius:3px;padding:6px 8px;font-size:.75rem;}
 .fullbtn{width:100%;background:var(--accent);color:#1a1208;border:none;padding:10px;border-radius:3px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;font-size:.78rem;cursor:pointer;}
@@ -114,39 +111,6 @@ canvas#view{touch-action:none;}
 .crop-overlay{touch-action:none;}
 .touch-only{display:none;}
 
-/* ---- phone layout: docked view, tabs underneath (body.tabbed is set from JS) ---- */
-.ab-tabs{display:none;}
-body.tabbed{height:100vh;height:100dvh;min-height:0;overflow:hidden;}
-body.tabbed header{flex-wrap:nowrap;overflow-x:auto;padding:8px 12px;gap:10px;align-items:center;scrollbar-width:none;}
-body.tabbed header::-webkit-scrollbar{display:none;}
-body.tabbed header .sub{display:none;}
-body.tabbed header h1{white-space:nowrap;font-size:.9rem;}
-body.tabbed header .hist-btns button{white-space:nowrap;}
-body.tabbed main{grid-template-columns:minmax(0,1fr);grid-template-rows:50% minmax(0,1fr);}
-body.tabbed .stage{overflow:hidden;}
-body.tabbed .canvas-wrap{padding:8px;overflow:hidden;}
-body.tabbed canvas#view{box-shadow:none;}
-body.tabbed .dropzone{padding:20px 16px;}
-body.tabbed .scope-box{padding:5px 12px 6px;}
-body.tabbed .scope-box h3{margin-bottom:3px;}
-body.tabbed canvas#hist{height:28px;}
-body.tabbed .filebar{flex-wrap:nowrap;overflow-x:auto;padding:5px 12px;scrollbar-width:none;}
-body.tabbed .filebar::-webkit-scrollbar{display:none;}
-body.tabbed .filebar button{white-space:nowrap;}
-body.tabbed aside{display:flex;flex-direction:column;padding:0;overflow:hidden;min-height:0;}
-body.tabbed .ab-tabs{display:flex;flex:none;gap:6px;overflow-x:auto;padding:8px 10px;border-bottom:1px solid var(--line);scrollbar-width:none;}
-body.tabbed .ab-tabs::-webkit-scrollbar{display:none;}
-.ab-tabs button{flex:none;background:var(--panel-2);border:1px solid var(--line);color:var(--text-dim);border-radius:999px;padding:7px 13px;font-size:.74rem;white-space:nowrap;cursor:pointer;}
-.ab-tabs button.on{background:var(--accent);border-color:var(--accent);color:#1a1208;font-weight:700;}
-body.tabbed #asideBody{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:12px 14px calc(24px + env(safe-area-inset-bottom));}
-body.tabbed #asideBody > *{display:none;}
-body.tabbed #asideBody > .tabon{display:block;}
-body.tabbed #asideBody > .presets.tabon{display:flex;}
-body.tabbed #asideBody > details.tabon{border-bottom:0;margin:0;padding:0;}
-body.tabbed #asideBody > details.tabon > summary{display:none;}
-@media (orientation:landscape){
-  body.tabbed main{grid-template-columns:minmax(0,1fr) 300px;grid-template-rows:minmax(0,1fr);}
-}
 
 @media (pointer:coarse){
   .mouse-only{display:none;}
@@ -157,9 +121,9 @@ body.tabbed #asideBody > details.tabon > summary{display:none;}
   input[type=range]::-moz-range-track{height:3px;background:var(--line);border-radius:2px;}
   input[type=range]::-moz-range-thumb{width:20px;height:20px;}
   .selband input[type=range]{height:28px;}
-  header .hist-btns button,.filebar button,.presets button,.ghostbtn,.fullbtn,.transform-btns button,
-  .curve-wrap button,.preset-item button,.dropzone button,.ab-tabs button,select,input[type=text]{min-height:40px;}
-  .presets button,.ghostbtn,.transform-btns button,.curve-wrap button,.filebar button,header .hist-btns button{font-size:.8rem;}
+    .filebar button,.ghostbtn,.fullbtn,.transform-btns button,
+  .curve-wrap button,.preset-item button,.dropzone button,select,input[type=text]{min-height:40px;}
+  .ghostbtn,.transform-btns button,.curve-wrap button,.filebar button{font-size:.8rem;}
   input[type=color]{height:34px;}
   .row{grid-template-columns:84px 1fr 42px;margin-bottom:4px;}
   .row label{font-size:.78rem;}
