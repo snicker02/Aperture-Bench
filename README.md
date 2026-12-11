@@ -44,6 +44,7 @@ Desktop uses snicker-kit, the shared snicker02 controls loaded from the site roo
 
 ## Changelog
 
+- 2.0.2: Survives GPU context loss: the program and every texture (photo with healed spots, local-adjustment masks, curves, LUT) are rebuilt from what is kept in memory when the browser restores the context (common on phones after switching apps).
 - 2.0.1: Export panel has width × height and presets that keep the picture's shape (full resolution, 2×, 50%, 25%, long edge); the render is resized to that size.
 - 2.0.0: Desktop now uses snicker-kit. Floating palettes in place of the long side panel, compact drag fields, search across every setting, Presets / Export / Undo / Reset in the standard top bar. All the image processing is unchanged.
 - 1.2.0: Toon, lens & perspective, spot removal, local adjustments, LUTs, dehaze.

@@ -41,29 +41,7 @@ import { parseCube } from './engine/lut.js';
     return sh;
   }
 
-  const program = gl.createProgram();
-  gl.attachShader(program, compile(gl.VERTEX_SHADER, vsSource));
-  gl.attachShader(program, compile(gl.FRAGMENT_SHADER, fsSource));
-  gl.linkProgram(program);
-  if(!gl.getProgramParameter(program, gl.LINK_STATUS)){
-    const log = gl.getProgramInfoLog(program);
-    console.error(log);
-    dropzone.innerHTML = '<b>Your browser/GPU could not run this tool\'s graphics code</b>' +
-      'This can happen on some older mobile GPUs or browsers with strict WebGL drivers. ' +
-      'Try a different browser or device. Details: <span style="font-family:ui-monospace,monospace;font-size:.65rem;opacity:.7;">' +
-      (log || 'unknown link error').replace(/</g,'&lt;') + '</span>';
-    return;
-  }
-  gl.useProgram(program);
-
-  const quad = new Float32Array([-1,-1, 1,-1, -1,1, 1,1]);
-  const buf = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-  gl.bufferData(gl.ARRAY_BUFFER, quad, gl.STATIC_DRAW);
-  const aPos = gl.getAttribLocation(program, 'aPos');
-  gl.enableVertexAttribArray(aPos);
-  gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
-
+  // ---- GL objects: built here, and rebuilt by the context-restore handler below ----
   const uniformNames = ['uImage','uCurveLUT','uTexel','uChromab','uDenoise','uBlur','uSharpen','uClarity',
     'uBlackPoint','uWhitePoint','uExposure','uBrightness','uContrast','uGamma','uHighlights','uShadows',
     'uShadowColor','uShadowStrength','uMidColor','uMidStrength','uHighlightColor','uHighlightStrength',
@@ -74,25 +52,84 @@ import { parseCube } from './engine/lut.js';
     'uDuoAmount','uDuoShadow','uDuoMid','uDuoHighlight','uVignette','uGrain','uSeed','uSplitX','uCompareOn',
     'uCropOffset','uCropScale','uFlipH','uFlipV','uRotate90','uStraighten', 'uDehaze','uAtmos','uTrans','uFrameAspect','uWarp','uCA','uDefringe','uToon','uToonSat','uLut','uLutSize','uLutAmt','uLutMin','uLutMax', ...LocalLayers.uniformNames];
   const U = {};
-  uniformNames.forEach(n => U[n] = gl.getUniformLocation(program, n));
+  let program, buf, aPos, transTexInit;
   let transTex = null, transReady = false, atmos = [1,1,1];   // dehaze transmission map
-  const transTexInit = gl.createTexture();
-  gl.activeTexture(gl.TEXTURE4);
-  gl.bindTexture(gl.TEXTURE_2D, transTexInit);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255,255,255,255]));
-  [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE],[gl.TEXTURE_MIN_FILTER, gl.LINEAR],[gl.TEXTURE_MAG_FILTER, gl.LINEAR]]
-    .forEach(([k,v]) => gl.texParameteri(gl.TEXTURE_2D, k, v));
-  gl.activeTexture(gl.TEXTURE0);
-  transTex = transTexInit;
-
   // 3D LUT (TEXTURE5): a 1x1 placeholder until a .cube file is loaded
-  let lutTex = gl.createTexture(), lutInfo = null;
-  gl.activeTexture(gl.TEXTURE5);
-  gl.bindTexture(gl.TEXTURE_2D, lutTex);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255,255,255,255]));
-  [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE],[gl.TEXTURE_MIN_FILTER, gl.LINEAR],[gl.TEXTURE_MAG_FILTER, gl.LINEAR]]
-    .forEach(([k,v]) => gl.texParameteri(gl.TEXTURE_2D, k, v));
-  gl.activeTexture(gl.TEXTURE0);
+  let lutTex = null, lutInfo = null;
+  function initGL(){
+    program = gl.createProgram();
+    gl.attachShader(program, compile(gl.VERTEX_SHADER, vsSource));
+    gl.attachShader(program, compile(gl.FRAGMENT_SHADER, fsSource));
+    gl.linkProgram(program);
+    if(!gl.getProgramParameter(program, gl.LINK_STATUS)) return gl.getProgramInfoLog(program) || 'unknown link error';
+    gl.useProgram(program);
+
+    const quad = new Float32Array([-1,-1, 1,-1, -1,1, 1,1]);
+    buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, quad, gl.STATIC_DRAW);
+    aPos = gl.getAttribLocation(program, 'aPos');
+    gl.enableVertexAttribArray(aPos);
+    gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+    uniformNames.forEach(n => U[n] = gl.getUniformLocation(program, n));
+    transTexInit = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE4);
+    gl.bindTexture(gl.TEXTURE_2D, transTexInit);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255,255,255,255]));
+    [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE],[gl.TEXTURE_MIN_FILTER, gl.LINEAR],[gl.TEXTURE_MAG_FILTER, gl.LINEAR]]
+      .forEach(([k,v]) => gl.texParameteri(gl.TEXTURE_2D, k, v));
+    gl.activeTexture(gl.TEXTURE0);
+    transTex = transTexInit; transReady = false;
+
+    lutTex = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE5);
+    gl.bindTexture(gl.TEXTURE_2D, lutTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255,255,255,255]));
+    [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE],[gl.TEXTURE_MIN_FILTER, gl.LINEAR],[gl.TEXTURE_MAG_FILTER, gl.LINEAR]]
+      .forEach(([k,v]) => gl.texParameteri(gl.TEXTURE_2D, k, v));
+    gl.activeTexture(gl.TEXTURE0);
+    return null;
+  }
+  const linkErr = initGL();
+  if(linkErr !== null){
+    console.error(linkErr);
+    dropzone.innerHTML = '<b>Your browser/GPU could not run this tool\'s graphics code</b>' +
+      'This can happen on some older mobile GPUs or browsers with strict WebGL drivers. ' +
+      'Try a different browser or device. Details: <span style="font-family:ui-monospace,monospace;font-size:.65rem;opacity:.7;">' +
+      linkErr.replace(/</g,'&lt;') + '</span>';
+    return;
+  }
+  function uploadLut(lut){
+    gl.activeTexture(gl.TEXTURE5);
+    gl.bindTexture(gl.TEXTURE_2D, lutTex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, lut.width, lut.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, lut.data);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+
+  // GPU context loss (phones reclaim it when the tab is backgrounded): stop drawing, then rebuild the
+  // program and every texture from what is kept on the CPU (photo + healed spots, local masks, curves, LUT).
+  let glLost = false;
+  canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); glLost = true; });
+  canvas.addEventListener('webglcontextrestored', () => {
+    if(initGL() !== null) return;
+    if(lutInfo) uploadLut(lutInfo);
+    curveTex = null; buildCurveLUT();
+    local.tex = [null, null]; local._syncTextures();
+    if(texSource){
+      texture = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      healer.rebuild(texSource, imgW, imgH, texture, null);
+    }
+    glLost = false;
+    render();
+  });
 
   function ensureTrans(){
     if(transReady || !texSource) return;
@@ -501,7 +538,7 @@ import { parseCube } from './engine/lut.js';
 
   // ---------------- render ----------------
   function render(output){
-    if(!gl || !texture) return;
+    if(!gl || !texture || glLost) return;
     gl.useProgram(program);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, texture);
@@ -1363,12 +1400,7 @@ import { parseCube } from './engine/lut.js';
     try{
       const lut = parseCube(await f.text());
       if(lut.width > gl.getParameter(gl.MAX_TEXTURE_SIZE)) throw new Error('This LUT (size ' + lut.size + ') is too large for this device\'s GPU.');
-      gl.activeTexture(gl.TEXTURE5);
-      gl.bindTexture(gl.TEXTURE_2D, lutTex);
-      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, lut.width, lut.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, lut.data);
-      gl.activeTexture(gl.TEXTURE0);
+      uploadLut(lut);
       lutInfo = lut;
       lutInfo.name = lut.title || f.name;
       lutHint.textContent = 'Loaded ' + lutInfo.name + ' (' + lut.size + '³).';
