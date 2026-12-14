@@ -260,6 +260,29 @@
         <input type="file" id="presetImportFile" accept=".json" style="display:none;">
       </div>
 
+    <div class="ab-sec" id="resizeSec" data-title="Resize &amp; upscale" data-icon="crop">
+        <div class="local-hint">Make pictures bigger. For one picture pick a larger width × height in Export. These settings control how the enlarging is done, for Export and for Batch.</div>
+        <div class="row2">
+          <select id="upMethod">
+            <option value="lanczos" selected>Sharp (Lanczos): crisp edges</option>
+            <option value="soft">Soft (browser smoothing)</option>
+          </select>
+        </div>
+        <div class="row"><label>Detail</label><input type="range" id="upDetail" min="0" max="100" value="25"><span class="val" id="upDetailV">25</span></div>
+        <div class="local-hint">Detail sharpens a little after enlarging; 0 = none. Around 25 suits most photos; lower it if you see halos.</div>
+        <div class="row2">
+          <label>Batch size</label>
+          <select id="batchScale">
+            <option value="1" selected>Original size</option>
+            <option value="1.5">1.5× bigger</option>
+            <option value="2">2× bigger</option>
+            <option value="3">3× bigger</option>
+            <option value="4">4× bigger</option>
+          </select>
+        </div>
+        <div class="local-hint" id="resizeHint">Batch size enlarges every picture in Batch process by this factor (limit 12000 px on the long side).</div>
+    </div>
+
     <div class="ab-sec" data-title="Batch process" data-icon="batch">
         <div class="curve-hint">Applies the current adjustment stack to multiple images and downloads them as a .zip.</div>
         <button class="ghostbtn" id="batchPick">Choose images…</button>
@@ -308,7 +331,7 @@ if(location.protocol === 'file:'){
   });
 }
 </script>
-<script src="ui/kit-glue.js?v=2.0.1"></script>
-<script type="module" src="main.js?v=2.0.1"></script>
+<script src="ui/kit-glue.js?v=2.1.0"></script>
+<script type="module" src="main.js?v=2.1.0"></script>
 </body>
 </html>
