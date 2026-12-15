@@ -2,7 +2,7 @@
 
 Browser image adjustment studio (WebGL1, no dependencies). Live: https://snicker02.github.io/Aperture-Bench/
 
-Version 2.0.1
+Version 2.1.1
 
 ## Features
 Global light / curves / colour / selective colour / B&W / duotone / detail (bilateral denoise, sharpen, clarity) / effects, crop & straighten, presets, batch export, undo/redo, before/after compare.
@@ -36,6 +36,7 @@ The app uses ES modules, which browsers block on `file://`. Serve the folder:
     engine/lut.js         .cube 3D LUT parser
     ui/local-ui.js        Local adjustments + Spot removal panels, on-picture handles
     ui/kit-glue.js        hands the panels to snicker-kit (the shared snicker02 controls) and wires its top bar
+    engine/resize.js      Lanczos-3 resize (Export size, Batch size)
     snicker-ui.js         shared themes + export naming
 
 ## Controls
@@ -44,7 +45,8 @@ Desktop uses snicker-kit, the shared snicker02 controls loaded from the site roo
 
 ## Changelog
 
-- 2.0.2: Survives GPU context loss: the program and every texture (photo with healed spots, local-adjustment masks, curves, LUT) are rebuilt from what is kept in memory when the browser restores the context (common on phones after switching apps).
+- 2.1.1: Survives GPU context loss: the program and every texture (photo with healed spots, local-adjustment masks, curves, LUT) are rebuilt from what is kept in memory when the browser restores the context (common on phones after switching apps).
+- 2.1.0: **Resize & upscale**: enlarging (Export width × height, or the new Batch size option, 1.5-4×) now uses Lanczos resampling with an optional Detail sharpen, so bigger pictures keep crisp edges instead of going soft. A Soft (browser smoothing) method is still there. Shrinking uses the same filter.
 - 2.0.1: Export panel has width × height and presets that keep the picture's shape (full resolution, 2×, 50%, 25%, long edge); the render is resized to that size.
 - 2.0.0: Desktop now uses snicker-kit. Floating palettes in place of the long side panel, compact drag fields, search across every setting, Presets / Export / Undo / Reset in the standard top bar. All the image processing is unchanged.
 - 1.2.0: Toon, lens & perspective, spot removal, local adjustments, LUTs, dehaze.

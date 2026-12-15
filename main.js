@@ -1,3 +1,4 @@
+import { resizeCanvas } from './engine/resize.js';
 import { buildVertexShader, buildFragmentShader } from './engine/shaders.js';
 import { LocalLayers } from './engine/local.js';
 import { Healer } from './engine/heal.js';
@@ -979,16 +980,30 @@ import { parseCube } from './engine/lut.js';
   updateQualityVisibility();
   qualitySlider.addEventListener('input', () => { qualityV.textContent = qualitySlider.value; });
 
-  document.getElementById('downloadBtn').addEventListener('click', () => {
+  const upOpts = (onProgress) => ({ method: document.getElementById('upMethod').value, detail: parseInt(document.getElementById('upDetail').value, 10) / 100, onProgress });
+  document.getElementById('upDetail').addEventListener('input', (e) => { const v = document.getElementById('upDetailV'); if(v) v.textContent = e.target.value; });
+
+  document.getElementById('downloadBtn').addEventListener('click', async () => {
     if(!texture) return;
     const wasCompare = compareOn;
     compareOn = false;
     render(true);
     const mime = formatSel.value;
     const q = parseInt(qualitySlider.value,10)/100;
-    // a size from the kit's Export panel: resample the full-resolution render (halving steps keep downscales clean)
+    // a size from the kit's Export panel: resize the full-resolution render (Lanczos by default, see Resize & upscale)
     const want = window.__abExportSize; window.__abExportSize = null;
-    const out = (want && (want[0] !== canvas.width || want[1] !== canvas.height)) ? resampleCanvas(canvas, want[0], want[1]) : canvas;
+    let out = canvas;
+    if(want && (want[0] !== canvas.width || want[1] !== canvas.height)){
+      const hint = document.getElementById('resizeHint');
+      try{
+        out = await resizeCanvas(canvas, want[0], want[1], upOpts((p) => { if(hint) hint.textContent = 'Resizing… ' + Math.round(p*100) + '%'; }));
+      }catch(err){
+        console.error(err);
+        out = canvas;
+        if(hint) hint.textContent = 'Could not resize that large; exported at the original size.';
+      }
+      if(hint && out !== canvas) hint.textContent = 'Batch size enlarges every picture in Batch process by this factor (limit 12000 px on the long side).';
+    }
     out.toBlob((blob) => {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -1000,19 +1015,6 @@ import { parseCube } from './engine/lut.js';
       compareOn = wasCompare; render();
     }, mime, mime === 'image/png' ? undefined : q);
   });
-
-  function resampleCanvas(src, w, h){
-    let cur = src, cw = src.width, ch = src.height;
-    while(cw / 2 >= w && ch / 2 >= h){
-      const t = document.createElement('canvas'); t.width = Math.round(cw / 2); t.height = Math.round(ch / 2);
-      const g = t.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
-      g.drawImage(cur, 0, 0, t.width, t.height); cur = t; cw = t.width; ch = t.height;
-    }
-    const o = document.createElement('canvas'); o.width = w; o.height = h;
-    const g = o.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
-    g.drawImage(cur, 0, 0, w, h);
-    return o;
-  }
 
   // ---------------- history (undo/redo) ----------------
   let historyStack = [];
@@ -1208,7 +1210,7 @@ import { parseCube } from './engine/lut.js';
           const blob = new Blob([e.target.result], {type:file.type});
           const url = URL.createObjectURL(blob);
           const img = new Image();
-          img.onload = () => {
+          img.onload = async () => {
             let orientation = 1;
             try{ orientation = getExifOrientation(e.target.result); }catch(err){}
             loadImageToTexture(img);
@@ -1220,7 +1222,14 @@ import { parseCube } from './engine/lut.js';
             gl.viewport(0,0,outW,outH);
             applyExifOrientation(orientation);
             render(true);
-            canvas.toBlob(async (outBlob) => {
+            let outCanvas = canvas;
+            const bs = parseFloat(document.getElementById('batchScale').value) || 1;
+            if(bs !== 1){
+              let tw = Math.round(canvas.width*bs), th = Math.round(canvas.height*bs);
+              const big = Math.max(tw, th); if(big > 12000){ tw = Math.round(tw*12000/big); th = Math.round(th*12000/big); }
+              try{ outCanvas = await resizeCanvas(canvas, tw, th, upOpts(null)); }catch(err){ console.error(err); }
+            }
+            outCanvas.toBlob(async (outBlob) => {
               const base = file.name.replace(/\.[^.]+$/, '');
               let name = base + '-adjusted.' + ext, n = 2;
               while(usedNames.has(name)) name = base + '-adjusted-' + (n++) + '.' + ext;
