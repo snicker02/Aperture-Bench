@@ -19,7 +19,7 @@
   });
   var loaded = function () { var s = window.__ab && window.__ab.state; return !!(s && s.outW); };
   var kit = window.SnickerKit.create({
-    app: 'Aperture Bench', version: '2.1.0',
+    app: 'Aperture Bench', version: '2.1.1',
     viewer: $('abStage'),
     sections: sections,
     presets: presets, presetFiles: false,
