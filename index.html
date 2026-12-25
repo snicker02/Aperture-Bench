@@ -140,6 +140,15 @@
           <div class="row"><label>Position Y</label><input type="range" id="lyY" min="-100" max="100" value="0"><span class="val" id="lyYV">0%</span></div>
           <div class="row"><label>Size</label><input type="range" id="lyScale" min="1" max="300" value="100"><span class="val" id="lyScaleV">100%</span></div>
           <div class="row"><label>Rotate</label><input type="range" id="lyRot" min="-180" max="180" value="0"><span class="val" id="lyRotV">0°</span></div>
+          <div class="local-hint"><b>Blend in</b>: make the layer look like it belongs to the picture.</div>
+          <button class="fullbtn" id="lyAuto" type="button">Auto blend</button>
+          <div class="row"><label>Match colour</label><input type="range" id="lyMatchColor" min="0" max="100" value="0"><span class="val" id="lyMatchColorV">0</span></div>
+          <div class="row"><label>Match light</label><input type="range" id="lyMatchTone" min="0" max="100" value="0"><span class="val" id="lyMatchToneV">0</span></div>
+          <div class="row"><label>Seamless edge</label><input type="range" id="lySeam" min="0" max="100" value="0"><span class="val" id="lySeamV">0</span></div>
+          <div class="row"><label>Soften edge</label><input type="range" id="lyFeather" min="0" max="100" value="0"><span class="val" id="lyFeatherV">0</span></div>
+          <div class="row"><label>Soften detail</label><input type="range" id="lySoften" min="0" max="100" value="0"><span class="val" id="lySoftenV">0</span></div>
+          <div class="row"><label>Shadow</label><input type="range" id="lyShadow" min="0" max="100" value="0"><span class="val" id="lyShadowV">0</span></div>
+          <div class="local-hint">Match colour / light move the layer's colours and brightness towards the picture around it. Seamless edge spreads the colour step along its border smoothly over the layer. Soften edge fades its border in. Soften detail blurs it to the picture's sharpness. Shadow adds a soft one under it.</div>
           <div class="row2"><label><input type="checkbox" id="lyVisible" checked> Visible</label></div>
           <div class="row2"><button class="ghostbtn" id="lyFlipH" type="button">Flip ↔</button><button class="ghostbtn" id="lyFlipV" type="button">Flip ↕</button></div>
           <div class="row2"><button class="ghostbtn" id="lyFit" type="button">Fit inside</button><button class="ghostbtn" id="lyFill" type="button">Fill picture</button></div>
@@ -355,7 +364,7 @@ if(location.protocol === 'file:'){
   });
 }
 </script>
-<script src="ui/kit-glue.js?v=2.2.0"></script>
-<script type="module" src="main.js?v=2.2.0"></script>
+<script src="ui/kit-glue.js?v=2.3.0"></script>
+<script type="module" src="main.js?v=2.3.0"></script>
 </body>
 </html>
