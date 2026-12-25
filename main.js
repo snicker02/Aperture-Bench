@@ -545,7 +545,7 @@ import { initLayersUI } from './ui/layers-ui.js';
   let layersUI = null, batchBusy = false, layerRaf = 0;
   function doLayers(commit){
     if(!texture || !layers.base) return;
-    const comp = layers.hasVisible() ? layers.composite() : layers.base;
+    const comp = layers.hasVisible() ? layers.composite(!commit) : layers.base;
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, comp);

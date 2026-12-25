@@ -1,3 +1,4 @@
+import { drawSmart, isSmart, autoSettings } from './smart.js';
 // layers.js — a simple layer stack: the picture on the bench is the bottom layer, other pictures sit on top.
 // The stack is composited with a 2D canvas (which knows all the usual blend modes) into one picture, and that picture
 // becomes the source of the whole adjustment pipeline. So every adjustment, crop, local filter and export works on
@@ -25,7 +26,8 @@ export class LayerStack {
     const [lw, lh] = dim(img), [bw, bh] = dim(this.base);
     const fit = Math.min(1, bw / lw, bh / lh);
     const L = { id: this._id++, name: name || 'Layer', img, lw, lh, visible: true, opacity: 1, blend: 'normal',
-                cx: 0.5, cy: 0.5, scale: lw * fit / bw, rot: 0, flipH: false, flipV: false };
+                cx: 0.5, cy: 0.5, scale: lw * fit / bw, rot: 0, flipH: false, flipV: false,
+                matchColor: 0, matchTone: 0, feather: 0, seam: 0, soften: 0, shadow: 0 };
     this.layers.push(L); this.selId = L.id;
     return L;
   }
@@ -54,9 +56,12 @@ export class LayerStack {
     L.scale = L.lw * k / bw; L.cx = 0.5; L.cy = 0.5; L.rot = 0;
   }
 
-  _draw(ctx, W, H) {
+  /** draws the visible layers below `upTo` (all when omitted). live = quick preview quality for the blend-in processing */
+  _draw(ctx, W, H, live, upTo) {
     for (const L of this.layers) {
+      if (L === upTo) break;
       if (!L.visible || L.opacity <= 0) continue;
+      if (isSmart(L)) { drawSmart(ctx, L, W, H, live, OP[L.blend] || 'source-over'); continue; }
       const dw = L.scale * W, dh = dw * L.lh / L.lw;
       ctx.save();
       ctx.globalAlpha = Math.min(1, L.opacity);
@@ -70,15 +75,24 @@ export class LayerStack {
     }
   }
   /** the bench picture with all visible layers on top, as a canvas of the same size */
-  composite() { return this.compositeFor(this.base); }
+  composite(live) { return this.compositeFor(this.base, live); }
   /** the same layers over another picture (used by batch, so layers act like a watermark / frame) */
-  compositeFor(base) {
+  compositeFor(base, live) {
     const [W, H] = dim(base);
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const ctx = c.getContext('2d');
     ctx.drawImage(base, 0, 0, W, H);
-    this._draw(ctx, W, H);
+    this._draw(ctx, W, H, !!live);
     return c;
+  }
+  /** suggested blend-in settings for a layer, from the picture and the layers below it */
+  suggest(L) {
+    const [W, H] = dim(this.base);
+    const sa = Math.min(1, 700 / Math.max(W, H)), w = Math.round(W * sa), h = Math.round(H * sa);
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const ctx = c.getContext('2d'); ctx.drawImage(this.base, 0, 0, w, h);
+    this._draw(ctx, w, h, true, L);
+    return autoSettings(L, c, w, h);
   }
   thumb(L, size = 40) {
     const c = document.createElement('canvas'); c.width = c.height = size;

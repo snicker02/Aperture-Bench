@@ -18,6 +18,12 @@ export function initLayersUI(ctx) {
     lyY: [l => Math.round((l.cy - 0.5) * 100), (l, v) => { l.cy = 0.5 + v / 100; }, v => v + '%'],
     lyScale: [l => Math.round(l.scale * 100), (l, v) => { l.scale = Math.max(0.01, v / 100); }, v => v + '%'],
     lyRot: [l => Math.round(l.rot), (l, v) => { l.rot = v; }, v => v + '°'],
+    lyMatchColor: [l => l.matchColor, (l, v) => { l.matchColor = v; }, v => v],
+    lyMatchTone: [l => l.matchTone, (l, v) => { l.matchTone = v; }, v => v],
+    lySeam: [l => l.seam, (l, v) => { l.seam = v; }, v => v],
+    lyFeather: [l => l.feather, (l, v) => { l.feather = v; }, v => v],
+    lySoften: [l => l.soften, (l, v) => { l.soften = v; }, v => v],
+    lyShadow: [l => l.shadow, (l, v) => { l.shadow = v; }, v => v],
   };
   function setInput(el, v) { el.value = v; syncing = true; el.dispatchEvent(new Event('input', { bubbles: true })); syncing = false; }
 
@@ -90,6 +96,11 @@ export function initLayersUI(ctx) {
   $('lyVisible').addEventListener('change', () => { if (syncing) return; const L = stack.sel; if (L) { L.visible = $('lyVisible').checked; renderList(); ctx.commit(); } });
   $('lyFlipH').addEventListener('click', () => { const L = stack.sel; if (L) { L.flipH = !L.flipH; syncControls(); ctx.commit(); } });
   $('lyFlipV').addEventListener('click', () => { const L = stack.sel; if (L) { L.flipV = !L.flipV; syncControls(); ctx.commit(); } });
+  $('lyAuto').addEventListener('click', () => {
+    const L = stack.sel; if (!L) return;
+    const s = stack.suggest(L); Object.assign(L, s); syncControls(); ctx.commit();
+    hint.textContent = 'Auto blend set colour ' + s.matchColor + ', light ' + s.matchTone + ', seam ' + s.seam + ', edge ' + s.feather + ', detail ' + s.soften + ', shadow ' + s.shadow + '. Adjust any of them.';
+  });
   $('lyFit').addEventListener('click', () => { const L = stack.sel; if (L) { stack.fit(L.id, false); syncControls(); ctx.commit(); } });
   $('lyFill').addEventListener('click', () => { const L = stack.sel; if (L) { stack.fit(L.id, true); syncControls(); ctx.commit(); } });
   $('lyUp').addEventListener('click', () => { const L = stack.sel; if (L && stack.move(L.id, 1)) { renderList(); ctx.commit(); } });

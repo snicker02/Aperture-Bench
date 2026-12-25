@@ -2,7 +2,7 @@
 
 Browser image adjustment studio (WebGL1, no dependencies). Live: https://snicker02.github.io/Aperture-Bench/
 
-Version 2.2.0
+Version 2.3.0
 
 ## Features
 Global light / curves / colour / selective colour / B&W / duotone / detail (bilateral denoise, sharpen, clarity) / effects, crop & straighten, presets, batch export, undo/redo, before/after compare.
@@ -39,6 +39,7 @@ The app uses ES modules, which browsers block on `file://`. Serve the folder:
     ui/kit-glue.js        hands the panels to snicker-kit (the shared snicker02 controls) and wires its top bar
     engine/resize.js      Lanczos-3 resize (Export size, Batch size)
     engine/layers.js      layer stack + canvas compositing (blend modes)
+    engine/smart.js       layer blend-in: colour match, seamless edge, feather, detail match, shadow
     ui/layers-ui.js       Layers panel and on-picture move / resize
     snicker-ui.js         shared themes + export naming
 
@@ -48,6 +49,7 @@ Desktop uses snicker-kit, the shared snicker02 controls loaded from the site roo
 
 ## Changelog
 
+- 2.3.0: **Blend in** for layers, so an added picture looks like it belongs: Auto blend, Match colour and Match light (Reinhard colour transfer towards the picture around the layer), Seamless edge (the colour step along the border is spread smoothly over the layer), Soften edge, Soften detail (blur to the picture's sharpness) and a soft Shadow.
 - 2.2.0: **Layers**: add pictures on top of the one on the bench, with 16 blend modes, opacity, position, size, rotation, flips, reorder, duplicate and show/hide. Move and resize a layer by dragging and using the wheel on the picture. All adjustments, crop, local filters and export then work on the combined picture. Optionally apply the layers to every picture in Batch process (a watermark or frame).
 - 2.1.1: Survives GPU context loss: the program and every texture (photo with healed spots, local-adjustment masks, curves, LUT) are rebuilt from what is kept in memory when the browser restores the context (common on phones after switching apps).
 - 2.1.0: **Resize & upscale**: enlarging (Export width × height, or the new Batch size option, 1.5-4×) now uses Lanczos resampling with an optional Detail sharpen, so bigger pictures keep crisp edges instead of going soft. A Soft (browser smoothing) method is still there. Shrinking uses the same filter.
