@@ -6,6 +6,8 @@ import { initLocalUI } from './ui/local-ui.js';
 import { computeDehaze } from './engine/dehaze.js';
 import { detectHorizon, detectCA, detectKeystone } from './engine/lens.js';
 import { parseCube } from './engine/lut.js';
+import { LayerStack } from './engine/layers.js';
+import { initLayersUI } from './ui/layers-ui.js';
 
 (function(){
   const canvas = document.getElementById('view');
@@ -492,7 +494,7 @@ import { parseCube } from './engine/lut.js';
 
   // ---------------- load image ----------------
   function loadImageToTexture(img){
-    let srcW = img.naturalWidth, srcH = img.naturalHeight;
+    let srcW = img.naturalWidth || img.width, srcH = img.naturalHeight || img.height;
     let source = img;
     const maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096;
     if(srcW > maxTex || srcH > maxTex){
@@ -535,6 +537,29 @@ import { parseCube } from './engine/lut.js';
     historyStack = []; historyIdx = -1;
     pushHistory();
     if(ui) ui.refresh();
+    if(!batchBusy){ layers.clear(); layers.setBase(source); if(layersUI) layersUI.refresh(); }
+  }
+
+  // ---------------- layers: the bench picture + pictures on top, composited into the source texture ----------------
+  const layers = new LayerStack();
+  let layersUI = null, batchBusy = false, layerRaf = 0;
+  function doLayers(commit){
+    if(!texture || !layers.base) return;
+    const comp = layers.hasVisible() ? layers.composite() : layers.base;
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, comp);
+    texSource = comp;
+    render();
+    if(commit){
+      transReady = false;
+      if(healer.list.length) healer.rebuild(texSource, imgW, imgH, texture, healer.snapshot());
+      render(); scheduleHistogram();
+    }
+  }
+  function layersChanged(commit){
+    if(commit){ if(layerRaf){ cancelAnimationFrame(layerRaf); layerRaf = 0; } doLayers(true); return; }
+    if(!layerRaf) layerRaf = requestAnimationFrame(() => { layerRaf = 0; doLayers(false); });
   }
 
   // ---------------- render ----------------
@@ -1200,6 +1225,8 @@ import { parseCube } from './engine/lut.js';
     const stashedLocal = local.stash();            // painted masks + spots belong to the picture on the bench
     const savedHeals = healer.snapshot();
     const savedHist = { stack: historyStack, idx: historyIdx };
+    batchBusy = true;                              // loading the batch pictures must not reset the layers
+    const batchLayers = layers.inBatch && layers.hasVisible();
 
     for(let i=0;i<batchFiles.length;i++){
       progress.textContent = `Processing ${i+1} / ${batchFiles.length}…`;
@@ -1213,7 +1240,7 @@ import { parseCube } from './engine/lut.js';
           img.onload = async () => {
             let orientation = 1;
             try{ orientation = getExifOrientation(e.target.result); }catch(err){}
-            loadImageToTexture(img);
+            loadImageToTexture(batchLayers ? layers.compositeFor(img) : img);
             applyState(currentState, { dropBrush: true, noHeals: true });
             // output size comes from this image and the crop fraction, not the editing image's pixel size
             outW = Math.max(1, Math.round(imgW*cropScale[0]));
@@ -1247,6 +1274,7 @@ import { parseCube } from './engine/lut.js';
     // put the image you were editing back on the bench
     if(sourceImg){
       loadImageToTexture(sourceImg);
+      layers.setBase(texSource); batchBusy = false; doLayers(false);
       local.unstash(stashedLocal);
       if(savedHeals.length) healer.rebuild(texSource, imgW, imgH, texture, savedHeals);
       applyState(currentState, { noHeals: true });
@@ -1509,7 +1537,13 @@ import { parseCube } from './engine/lut.js';
       render(); scheduleHistogram(); return true;
     },
   });
-  window.__ab = { local, healer, render, getTrans: () => ({ atmos, transReady }), get state(){ return { imgW, imgH, outW, outH }; }, snapshotState, applyState, pushHistory };
+  layersUI = initLayersUI({
+    stack: layers, canvas, canvasInner, ui,
+    hasImage: () => !!texture,
+    getT: () => ({ cropOffset, cropScale, flipH, flipV, rotate90, straighten, frameAspect: frameAspect(), warp: warpParams() }),
+    live: () => layersChanged(false), commit: () => layersChanged(true),
+  });
+  window.__ab = { layers, layersUI, local, healer, render, getTrans: () => ({ atmos, transReady }), get state(){ return { imgW, imgH, outW, outH }; }, snapshotState, applyState, pushHistory };
 
   // ---------------- shared image shelf (snicker02.github.io/shared/bridge.js) ----------------
   const shelfBtn = document.getElementById('shelfBtn');
